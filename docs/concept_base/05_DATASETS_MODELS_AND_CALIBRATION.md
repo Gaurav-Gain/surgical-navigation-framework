@@ -35,7 +35,8 @@
 ## 3. Calibrated Conformal Constants (`/additional_storage/storage2/gaurav/ijcai2027_results/calibration/calibration.json`)
 - **Calibration Scripts:** `framework/components/conformal_calibration/calibrate_real_qseg.py` and `calibrate_real_depth_scared_c.py`.
 - **Active Values ($\alpha = 0.10$, $\delta_{\text{FN}} = 0.05$):**
-  - `crc_lambda_delta_005`: **`0.0`** (`98.96%` CholecSeg8k / `86.89%` m2caiSeg / **`0.0%` OOD** certified)
-  - `q_seg_norm_alpha_010`: **`0.292679`** (`111.63 px @640w`, **`95.4%`** combined coverage)
+  - `crc_lambda`: **`0.35`** (verified via joint 4-dataset calibration across `CholecSeg8k + m2caiSeg + Endoscapes2023 + CholecTrack20/Train+Val` as the optimal elbow: `87.46%` Seg cert, `77.67%` CT20 CLEAR cert, `70.00%` CT20 SMOKE abstention)
+  - `q_seg_norm_alpha_010`: **`0.292679`** (`111.63 px @640w`, **`95.4%`** combined coverage; true-border containment **`97.5%` / `98.7%` protected** on `CholecSeg8k` and **`91.8%` protected** OOD on `m2caiSeg`)
   - `q_seg_per_organ_norm_alpha_010` (`px @640w`): `Liver = 0.105824` (`40.36 px`), `Cystic Artery = 0.182736` (`69.70 px`), `Cystic Duct = 0.194526` (`74.19 px`), `Gallbladder = 0.208346` (`79.46 px`), `Gastrointestinal Tract = 0.304072` (`115.97 px`)
   - `dares`: `beta_surg = 0.2427`, `q_z_rel_alpha_010 = 0.61528` (`89.0%` LOSO coverage)
+  - `pairwise_relative_depth_alpha_010`: `q_s = 0.5245`, `q_dz_rel_m = 0.01902`, `q_pair_abs_m = 0.01631` (`42.09 mm` SCARED-C LOSO mean $\Delta d_{\mathrm{conf}}$, `100.0%` coverage)

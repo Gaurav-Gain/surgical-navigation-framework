@@ -19,6 +19,7 @@ Run on host in 'sasvi' conda environment:
   python vision_v3.py --depth-model zoedepth
 """
 
+import atexit
 import cv2
 import torch
 import numpy as np
@@ -26,6 +27,7 @@ import threading
 import socket
 import json
 import math
+import signal
 import time
 import argparse
 import os
@@ -1472,10 +1474,21 @@ def get_config():
         cfg = dict(system_config)
     now = time.time()
     orch_state = orchestrator.get_state()
+    if active_camera_mode == "sim_anatomy" and orch_state.get("status") == "stopped":
+        if sim_anatomy_mgr.connected:
+            orch_state["status"] = "running"
+            orch_state["message"] = "Running: Simulated Anatomy (Liver Retraction)"
+        elif sim_anatomy_mgr.booting:
+            orch_state["status"] = "starting"
+            orch_state["message"] = sim_anatomy_mgr.status_message
+        elif sim_anatomy_mgr.last_error:
+            orch_state["status"] = "error"
+            orch_state["message"] = sim_anatomy_mgr.status_message
     return jsonify({
         "config": cfg,
         "camera_mode": active_camera_mode,
         "launch_commands": get_launch_commands(cfg),
+        "manual_override": sim_anatomy_mgr.get_manual_override(),
         "health": {
             "endoscope_live": (now - last_endoscope_rx_time) < 2.0,
             "overview_live": (now - last_overview_rx_time) < 2.0,
@@ -1496,6 +1509,19 @@ def launch_simulator():
             data.get("arms", system_config["arms"]),
         )
         system_config.update(new_cfg)
+
+    if active_camera_mode == "sim_anatomy":
+        if orchestrator.status in ("starting", "running"):
+            orchestrator.stop_all()
+        sim_anatomy_mgr.start_async()
+        orch_state = orchestrator.get_state()
+        orch_state["status"] = "starting"
+        orch_state["message"] = "Starting Simulated Anatomy (Liver Retraction)..."
+        return jsonify({
+            "config": new_cfg,
+            "camera_mode": "sim_anatomy",
+            **orch_state,
+        })
 
     if active_camera_mode != "video":
         if new_cfg["arms"] == "double":
@@ -1518,8 +1544,9 @@ def launch_simulator():
 @app.route('/stop_simulator', methods=['POST'])
 def stop_simulator():
     orchestrator.stop_all()
-    if sim_anatomy_mgr.connected or sim_anatomy_mgr.booting:
-        sim_anatomy_mgr.stop(stop_docker_server=True)
+    sim_anatomy_mgr.stop(stop_docker_server=True)
+    sim_anatomy_mgr.set_manual_override("auto")
+    framework_runner.set_manual_override("auto")
     return jsonify({
         "status": "success",
         **orchestrator.get_state(),
@@ -1551,6 +1578,19 @@ def set_config():
         orchestrator.set_arms_live(new_cfg["arms"])
 
     # Auto-align camera view mode with arm selection unless user is in video mode
+    if active_camera_mode == "sim_anatomy":
+        if orchestrator.status in ("starting", "running"):
+            orchestrator.stop_all()
+        sim_anatomy_mgr.start_async()
+        orch_state = orchestrator.get_state()
+        orch_state["status"] = "starting"
+        orch_state["message"] = "Starting Simulated Anatomy (Liver Retraction)..."
+        return jsonify({
+            "config": new_cfg,
+            "camera_mode": "sim_anatomy",
+            **orch_state,
+        })
+
     if active_camera_mode != "video":
         if new_cfg["arms"] == "double":
             active_camera_mode = "dual_robot"
@@ -1601,9 +1641,8 @@ def set_camera():
     new_mode = request.json.get('camera_mode', 'gazebo')
     active_camera_mode = new_mode
     if new_mode == "sim_anatomy":
-        if orchestrator.status in ("starting", "running"):
-            orchestrator.stop_all()
-        sim_anatomy_mgr.start_async()
+        if not sim_anatomy_mgr.connected and not sim_anatomy_mgr.booting:
+            sim_anatomy_mgr.status_message = "SIMULATED ANATOMY SELECTED — CLICK LAUNCH TO START"
     else:
         if prev_mode == "sim_anatomy":
             sim_anatomy_mgr.stop(stop_docker_server=True)
@@ -1725,6 +1764,17 @@ def framework_status():
     return jsonify(st)
 
 
+@app.route('/set_manual_override', methods=['POST'])
+def set_manual_override():
+    data = request.get_json(silent=True) or {}
+    mode = str(data.get("mode", "auto")).strip().lower()
+    r1 = sim_anatomy_mgr.set_manual_override(mode)
+    r2 = framework_runner.set_manual_override(mode)
+    if r1.get("status") != "ok" or r2.get("status") != "ok":
+        return jsonify({"status": "error", "message": r1.get("message") or r2.get("message")}), 400
+    return jsonify({"status": "success", "manual_override": mode})
+
+
 @app.route('/control_robot', methods=['POST'])
 def control_robot():
     command = request.json.get('command')
@@ -1827,6 +1877,54 @@ def telemetry_summary():
         "fps": round(sess.smooth_fps, 1),
         "active_mode": active_camera_mode,
     })
+
+
+_shutdown_lock = threading.Lock()
+_shutdown_done = False
+
+
+def shutdown_everything(reason: str = "exit") -> None:
+    global _shutdown_done, gazebo_cap, webcam_cap, video_cap
+    with _shutdown_lock:
+        if _shutdown_done:
+            return
+        _shutdown_done = True
+
+    print(f"[SHUTDOWN] Stopping all simulators, controllers, and framework workers ({reason})...", flush=True)
+    for fn in (
+        lambda: sim_anatomy_mgr.stop(stop_docker_server=True),
+        lambda: orchestrator.stop_all(),
+        lambda: framework_runner.close(),
+    ):
+        try:
+            fn()
+        except Exception:
+            pass
+
+    for cap_name in ("gazebo_cap", "webcam_cap", "video_cap"):
+        try:
+            cap = globals().get(cap_name)
+            if cap is not None:
+                cap.release()
+                globals()[cap_name] = None
+        except Exception:
+            pass
+    print(f"[SHUTDOWN] Cleanly stopped all simulators, controllers, and framework workers ({reason}).", flush=True)
+
+
+def _handle_shutdown_signal(signum, _frame):
+    shutdown_everything(f"signal {signum}")
+    os._exit(0)
+
+
+atexit.register(shutdown_everything, "atexit")
+for _sig_name in ("SIGINT", "SIGTERM", "SIGHUP"):
+    _sig = getattr(signal, _sig_name, None)
+    if _sig is not None:
+        try:
+            signal.signal(_sig, _handle_shutdown_signal)
+        except Exception:
+            pass
 
 
 if __name__ == '__main__':

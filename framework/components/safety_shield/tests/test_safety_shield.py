@@ -85,6 +85,44 @@ class TestSafetyShield(unittest.TestCase):
             self.assertIn(out.action, ("CenterTool", "MultiOrganReframe", "PullBack", "Hold", "SafeRetreat"))
         pipe_async.close()
 
+    def test_reframe_to_centertool_hysteresis_prevents_chatter(self):
+        sh = ConformalSafetyShield(fx=381.4, fy=381.4, reframe_exit_hysteresis_px=18.0)
+        # Half-width hx = (0.5 - 0.075) * (640 / 381.4) ~= 0.71316
+        # Tool on right (+0.45) pulls camera right (+vx), pushing left organ anchor further left.
+        # 1) Anchor near left edge (-0.63) -> CenterTool violates margin (< 0) -> MultiOrganReframe
+        d1 = sh.select_action(
+            (0.45, 0.0),
+            0.12,
+            [ProtectedAnchor3D("Gallbladder", "left", -0.63, 0.0, 0.12)],
+            q_seg=0.02,
+            eps_dyn=0.01,
+            q_z=0.10,
+        )
+        self.assertEqual(d1.action, "MultiOrganReframe")
+
+        # 2) Move anchor slightly inward (-0.59) so CenterTool margin is positive (~4.5 px) but < 18 px hysteresis -> stays MultiOrganReframe
+        d2 = sh.select_action(
+            (0.45, 0.0),
+            0.12,
+            [ProtectedAnchor3D("Gallbladder", "left", -0.59, 0.0, 0.12)],
+            q_seg=0.02,
+            eps_dyn=0.01,
+            q_z=0.10,
+        )
+        self.assertEqual(d2.action, "MultiOrganReframe")
+
+        # 3) Move anchor further inward (-0.55) so CenterTool margin (~19.8 px) exceeds 18 px hysteresis -> returns to CenterTool
+        d3 = sh.select_action(
+            (0.45, 0.0),
+            0.12,
+            [ProtectedAnchor3D("Gallbladder", "left", -0.55, 0.0, 0.12)],
+            q_seg=0.02,
+            eps_dyn=0.01,
+            q_z=0.10,
+        )
+        self.assertEqual(d3.action, "CenterTool")
+        self.assertGreaterEqual(d3.min_margin_px, 18.0)
+
 
 if __name__ == "__main__":
     unittest.main()

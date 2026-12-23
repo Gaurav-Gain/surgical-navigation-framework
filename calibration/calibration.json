@@ -1,0 +1,58 @@
+{
+  "beta_surg": 0.2427,
+  "q_seg_norm_alpha_010": 0.292679,
+  "q_seg_norm_clip": 0.03482,
+  "q_z_rel": 0.61528,
+  "crc_lambda_delta_005": 0.0,
+  "q_seg_norm_alpha_005": 0.399799,
+  "q_seg_norm_alpha_015": 0.202715,
+  "q_seg_px_640_alpha_010": 111.63,
+  "q_seg_source": "real_joint_cholecseg8k_m2caiseg_endoscapes_B3_CRC_first_critical_organs",
+  "q_seg_checkpoint": "/home/gaurav/surgical_navigation_antigravity/models/checkpoints/mask2former_endoscapes_b3_best.pth",
+  "crc_lambda_delta_010": 0.0,
+  "q_seg_per_organ_norm_alpha_010": {
+    "Liver": 0.105824,
+    "Gastrointestinal Tract": 0.304072,
+    "Gallbladder": 0.208346,
+    "Cystic Duct": 0.194526,
+    "Cystic Artery": 0.182736
+  },
+  "q_seg_per_organ_px_640_alpha_010": {
+    "Liver": 40.36,
+    "Gastrointestinal Tract": 115.97,
+    "Gallbladder": 79.46,
+    "Cystic Duct": 74.19,
+    "Cystic Artery": 69.7
+  },
+  "q_z_rel_alpha_005": 0.70867,
+  "depth_source": "real_SCARED_C_LOSO_dares",
+  "depth_calibration_models": {
+    "depth_anything_v2_vits": {
+      "beta_surg": 0.08584,
+      "q_z_rel_alpha_010": 1.14475,
+      "q_z_rel_alpha_005": 1.32808,
+      "loso_abs_rel": 0.5278,
+      "loso_rmse_mm": 38.348,
+      "fps": 38.5
+    },
+    "dares": {
+      "beta_surg": 0.2427,
+      "q_z_rel_alpha_010": 0.61528,
+      "q_z_rel_alpha_005": 0.70867,
+      "q_s_alpha_010": 0.5245,
+      "q_dz_rel_m_alpha_010": 0.01902,
+      "q_pair_abs_m_alpha_010": 0.01631,
+      "loso_abs_rel": 0.2531,
+      "loso_rmse_mm": 19.398,
+      "fps": 93.5
+    }
+  },
+  "pairwise_relative_depth_alpha_010": {
+    "source": "real_SCARED_C_LOSO_dares_pairwise",
+    "q_s": 0.5245,
+    "q_dz_rel_m": 0.01902,
+    "q_pair_abs_m": 0.01631,
+    "scared_c_loso_mean_dd_mm": 42.09,
+    "scared_c_loso_cov_pct": 100.0
+  }
+}

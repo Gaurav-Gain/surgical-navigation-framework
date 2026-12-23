@@ -1,0 +1,6 @@
+roslaunch niryo_robot_bringup desktop_gazebo_simulation.launch
+roslaunch niryo_moveit_config_standalone move_group.launch
+rosrun web_video_server web_video_server
+rosrun gazebo_ros spawn_model -file /root/ned2_ws/objects/pen_morelength.urdf -urdf -model target_pen_original -x 0.3 -y 0.0 -z 0.4
+python3 -u /root/ned2_ws/robot_control_antigravity/ibvs_rcm.py 2>&1 | grep -v "Assuming your rosbag looped"
+python3 -u /root/ned2_ws/robot_control_antigravity/imitation_new.py 2>&1 | grep -v "Assuming your rosbag looped"

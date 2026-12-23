@@ -1,0 +1,1540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Surgical Navigation Control Center v3</title>
+    <style>
+        :root {
+            --bg-canvas: #0b0e14;
+            --bg-surface: #131823;
+            --bg-elevated: #1a2130;
+            --bg-control: #1e2638;
+            --bg-hover: #273147;
+            --border-subtle: #263044;
+            --border-strong: #34425e;
+            --accent: #3b82f6;
+            --accent-soft: rgba(59, 130, 246, 0.16);
+            --accent-hover: #2563eb;
+            --text-main: #f1f5f9;
+            --text-secondary: #cbd5e1;
+            --text-muted: #8b9bb4;
+            --green: #10b981;
+            --orange: #f59e0b;
+            --red: #ef4444;
+            --radius-md: 8px;
+            --radius-lg: 10px;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            background-color: var(--bg-canvas);
+            color: var(--text-main);
+            font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 10px 14px;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Slim custom scrollbars */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #2d384d; border-radius: 999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3f4f6d; }
+
+        /* ==================== UNIFIED TOP COMMAND BAR ==================== */
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: 7px 12px;
+            min-height: 50px;
+            flex-shrink: 0;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+            z-index: 50;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            flex-shrink: 0;
+        }
+        .brand-mark {
+            width: 10px;
+            height: 10px;
+            border-radius: 3px;
+            background: linear-gradient(135deg, #3b82f6, #10b981);
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.6);
+        }
+        .brand-title {
+            font-size: 0.96rem;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            color: #ffffff;
+            white-space: nowrap;
+        }
+        .brand-badge {
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 5px;
+            background: var(--accent-soft);
+            color: #93c5fd;
+            border: 1px solid rgba(59, 130, 246, 0.3);
+        }
+
+        /* Center Menu & Actions */
+        .menu-strip {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .v-divider {
+            width: 1px;
+            height: 24px;
+            background: var(--border-subtle);
+            margin: 0 4px;
+        }
+
+        .dropdown {
+            position: relative;
+        }
+        .dd-trigger {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--bg-control);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-main);
+            border-radius: 7px;
+            padding: 5px 10px;
+            font-size: 0.78rem;
+            cursor: pointer;
+            transition: background 0.15s, border-color 0.15s;
+            white-space: nowrap;
+        }
+        .dd-trigger:hover:not(:disabled) {
+            background: var(--bg-hover);
+            border-color: var(--border-strong);
+        }
+        .dd-trigger.open {
+            border-color: var(--accent);
+            background: var(--bg-hover);
+        }
+        .dd-trigger:disabled, .dd-trigger.disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .dd-label {
+            color: var(--text-muted);
+            font-weight: 600;
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .dd-val {
+            color: #93c5fd;
+            font-weight: 600;
+        }
+        .dd-chevron {
+            color: var(--text-muted);
+            font-size: 0.7rem;
+            margin-left: 1px;
+            transition: transform 0.15s;
+        }
+        .dd-trigger.open .dd-chevron {
+            transform: rotate(180deg);
+        }
+
+        .dd-menu {
+            position: absolute;
+            top: calc(100% + 6px);
+            left: 0;
+            min-width: 210px;
+            background: rgba(19, 24, 35, 0.96);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-strong);
+            border-radius: 9px;
+            padding: 5px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+            display: none;
+            flex-direction: column;
+            gap: 2px;
+            z-index: 200;
+        }
+        .dropdown.open .dd-menu {
+            display: flex;
+            animation: ddFade 0.12s ease-out;
+        }
+        @keyframes ddFade {
+            from { opacity: 0; transform: translateY(-4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .dd-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            width: 100%;
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            padding: 7px 10px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            text-align: left;
+            cursor: pointer;
+            transition: background 0.12s, color 0.12s;
+        }
+        .dd-item:hover:not(:disabled) {
+            background: var(--bg-hover);
+            color: #ffffff;
+        }
+        .dd-item.active {
+            background: var(--accent-soft);
+            color: #93c5fd;
+            font-weight: 600;
+        }
+        .dd-item:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+        }
+        .dd-check {
+            font-size: 0.78rem;
+            opacity: 0;
+            color: var(--accent);
+        }
+        .dd-item.active .dd-check {
+            opacity: 1;
+        }
+
+        /* Sim Launch / Stop Buttons */
+        .btn-launch {
+            background: var(--green);
+            color: #ffffff;
+            border: none;
+            border-radius: 7px;
+            padding: 6px 12px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.15s, transform 0.1s;
+            white-space: nowrap;
+        }
+        .btn-launch:hover:not(:disabled) { background: #059669; }
+        .btn-launch:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .btn-stop-sim {
+            background: #334155;
+            color: #f1f5f9;
+            border: 1px solid #475569;
+            border-radius: 7px;
+            padding: 5px 11px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s;
+            white-space: nowrap;
+        }
+        .btn-stop-sim:hover { background: #475569; }
+
+        /* Right Health Pills */
+        .health-bar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 9px;
+            border-radius: 999px;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            font-size: 0.73rem;
+            font-weight: 500;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+        .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #4b5563;
+            flex-shrink: 0;
+        }
+        .dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); }
+        .dot.starting { background: var(--orange); box-shadow: 0 0 8px var(--orange); }
+        .dot.error { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+        /* ==================== CONDITIONAL VIDEO TOOLBAR ==================== */
+        .video-toolbar {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            padding: 7px 14px;
+            flex-shrink: 0;
+        }
+        .video-toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        input[type="file"] {
+            padding: 4px 8px;
+            background: var(--bg-control);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-subtle);
+            border-radius: 6px;
+            font-size: 0.78rem;
+            width: 220px;
+        }
+        .btn-sm {
+            padding: 5px 10px;
+            color: #ffffff;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+        .btn-sm:hover { opacity: 0.88; }
+
+        /* ==================== COLLISION BANNER ==================== */
+        #collision-banner {
+            display: none;
+            color: white;
+            padding: 7px 12px;
+            font-size: 0.92rem;
+            font-weight: 700;
+            text-align: center;
+            width: 100%;
+            border-radius: var(--radius-md);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            flex-shrink: 0;
+        }
+        .banner-red { background: #dc2626; animation: blink-red 0.8s infinite; }
+        .banner-orange { background: #f59e0b; animation: blink-orange 0.8s infinite; }
+        @keyframes blink-red { 50% { opacity: 0.75; background-color: #991b1b; } }
+        @keyframes blink-orange { 50% { opacity: 0.75; background-color: #b45309; } }
+
+        /* ==================== MAIN WORKSPACE ==================== */
+        .main-container {
+            display: flex;
+            flex: 1;
+            min-height: 0;
+            gap: 10px;
+            position: relative;
+        }
+
+        .stage-area {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            transition: all 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .feeds-container {
+            flex: 1;
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            align-items: center;
+            min-height: 0;
+        }
+
+        .view-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: 10px;
+            min-width: 0;
+            max-height: 100%;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+        }
+
+        .view-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 8px;
+            padding: 0 2px;
+        }
+        .view-header h3 {
+            margin: 0;
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: var(--text-main);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .view-tag {
+            font-size: 0.66rem;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: var(--bg-elevated);
+            color: var(--text-muted);
+            border: 1px solid var(--border-subtle);
+            flex-shrink: 0;
+        }
+        .view-tag.interactive {
+            color: #93c5fd;
+            background: var(--accent-soft);
+            border-color: rgba(59, 130, 246, 0.28);
+        }
+
+        .video-container {
+            position: relative;
+            border: 2px solid;
+            border-radius: 7px;
+            overflow: hidden;
+            background-color: #05070b;
+            width: 100%;
+            aspect-ratio: 4/3;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .border-idle { border-color: #2c4a7c; }
+        .border-resting { border-color: var(--green) !important; box-shadow: 0 0 14px rgba(16, 185, 129, 0.4) !important; }
+        .border-middle { border-color: var(--orange) !important; box-shadow: 0 0 14px rgba(245, 158, 11, 0.4) !important; }
+        .border-chasing { border-color: var(--red) !important; box-shadow: 0 0 14px rgba(239, 68, 68, 0.4) !important; }
+
+        img {
+            display: block;
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+        .interactive-stream { cursor: crosshair; }
+
+        .stage-hint {
+            text-align: center;
+            font-size: 0.74rem;
+            color: var(--text-muted);
+            padding: 2px 0;
+            flex-shrink: 0;
+        }
+        .stage-hint b { color: var(--text-secondary); font-weight: 600; }
+
+        /* ==================== COLLAPSIBLE RIGHT DRAWER ==================== */
+        .drawer-wrapper {
+            display: flex;
+            align-items: stretch;
+            flex-shrink: 0;
+            position: relative;
+        }
+
+        .drawer-toggle-btn {
+            align-self: center;
+            width: 22px;
+            height: 68px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-right: none;
+            border-radius: 8px 0 0 8px;
+            color: var(--text-muted);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            font-weight: 700;
+            padding: 0;
+            transition: background 0.15s, color 0.15s, border-color 0.15s;
+            box-shadow: -3px 0 10px rgba(0, 0, 0, 0.22);
+            z-index: 10;
+        }
+        .drawer-toggle-btn:hover {
+            background: var(--bg-hover);
+            color: #ffffff;
+            border-color: var(--border-strong);
+        }
+        .drawer-wrapper.collapsed .drawer-toggle-btn {
+            border-right: 1px solid var(--border-subtle);
+            border-radius: 8px;
+        }
+
+        .right-panel {
+            width: 300px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            padding: 14px;
+            border-radius: var(--radius-lg);
+            overflow-y: auto;
+            overflow-x: hidden;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+            transition: width 0.26s cubic-bezier(0.4, 0, 0.2, 1),
+                        padding 0.26s cubic-bezier(0.4, 0, 0.2, 1),
+                        opacity 0.2s ease,
+                        border-width 0.26s ease;
+        }
+        .drawer-wrapper.collapsed .right-panel {
+            width: 0;
+            padding: 0;
+            border-width: 0;
+            opacity: 0;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .section-title {
+            margin: 0 0 8px 0;
+            font-size: 0.88rem;
+            font-weight: 700;
+            letter-spacing: 0.01em;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--border-subtle);
+            padding-bottom: 6px;
+        }
+
+        .config-note {
+            font-size: 0.74rem;
+            color: #93c5fd;
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.25);
+            padding: 7px 9px;
+            border-radius: 7px;
+            line-height: 1.4;
+            white-space: pre-line;
+        }
+
+        /* Modern Toggle Switch Rows */
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            margin-top: 10px;
+        }
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 6px 8px;
+            border-radius: 7px;
+            background: var(--bg-elevated);
+            border: 1px solid transparent;
+            font-size: 0.81rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.14s, border-color 0.14s;
+        }
+        .toggle-row:hover {
+            background: var(--bg-control);
+            border-color: var(--border-subtle);
+        }
+        .toggle-row.highlight {
+            color: #93c5fd;
+            font-weight: 600;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 34px;
+            height: 19px;
+            flex-shrink: 0;
+        }
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+            position: absolute;
+        }
+        .slider {
+            position: absolute;
+            inset: 0;
+            background-color: #334155;
+            border-radius: 999px;
+            transition: background-color 0.18s;
+            cursor: pointer;
+        }
+        .slider::before {
+            content: "";
+            position: absolute;
+            height: 13px;
+            width: 13px;
+            left: 3px;
+            bottom: 3px;
+            background-color: #ffffff;
+            border-radius: 50%;
+            transition: transform 0.18s;
+        }
+        .switch input:checked + .slider {
+            background-color: var(--accent);
+        }
+        .switch input:checked + .slider::before {
+            transform: translateX(15px);
+        }
+        .switch input:disabled + .slider {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .estop-btn {
+            width: 100%;
+            padding: 9px;
+            background: linear-gradient(180deg, #ef4444, #dc2626);
+            color: #ffffff;
+            border: 1px solid #f87171;
+            border-radius: 7px;
+            font-weight: 700;
+            font-size: 0.82rem;
+            letter-spacing: 0.03em;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: filter 0.15s;
+        }
+        .estop-btn:hover { filter: brightness(1.08); }
+
+        #status-text {
+            font-weight: 600;
+            color: #fbbf24;
+            font-size: 0.78rem;
+            padding: 7px 9px;
+            background: #0d111a;
+            border-radius: 6px;
+            border: 1px solid var(--border-subtle);
+            margin-top: 8px;
+        }
+
+        .launch-box {
+            display: none;
+            flex-direction: column;
+            gap: 3px;
+            background: #090c12;
+            border: 1px solid var(--border-subtle);
+            border-radius: 6px;
+            padding: 8px;
+            max-height: 180px;
+            overflow-y: auto;
+            font-family: 'Consolas', monospace;
+            font-size: 0.68rem;
+            color: #cbd5e1;
+            line-height: 1.35;
+        }
+
+        .log-section {
+            flex: 1;
+            display: none;
+            flex-direction: column;
+            min-height: 130px;
+        }
+        .terminal {
+            flex: 1;
+            background-color: #07090e;
+            border: 1px solid var(--border-subtle);
+            border-radius: 6px;
+            padding: 8px;
+            overflow-y: auto;
+            font-family: 'Consolas', monospace;
+            font-size: 0.68rem;
+            color: var(--green);
+            display: flex;
+            flex-direction: column;
+        }
+        .terminal p { margin: 2px 0; line-height: 1.35; }
+        .log-warn { color: var(--orange); }
+        .log-err { color: var(--red); }
+
+        @media (max-width: 1180px) {
+            .topbar { flex-wrap: wrap; }
+            .brand-badge { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- UNIFIED TOP COMMAND BAR -->
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-mark"></span>
+            <span class="brand-title">Surgical Navigation</span>
+            <span class="brand-badge">v3</span>
+        </div>
+
+        <nav class="menu-strip" aria-label="System Configuration">
+            <!-- ROBOT DROPDOWN -->
+            <div class="dropdown" id="wrap-robot">
+                <button type="button" class="dd-trigger" id="dd-robot" onclick="toggleDropdown('wrap-robot', event)">
+                    <span class="dd-label">Robot</span>
+                    <span class="dd-val" id="val-robot">dVRK PSM</span>
+                    <span class="dd-chevron">▾</span>
+                </button>
+                <div class="dd-menu">
+                    <button type="button" class="dd-item" id="opt-robot-niryo" onclick="selectConfig({robot: 'niryo_ned2'}); closeAllDropdowns();">
+                        <span>Niryo Ned2</span><span class="dd-check">✓</span>
+                    </button>
+                    <button type="button" class="dd-item active" id="opt-robot-psm" onclick="selectConfig({robot: 'psm'}); closeAllDropdowns();">
+                        <span>dVRK PSM</span><span class="dd-check">✓</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- SIMULATOR DROPDOWN -->
+            <div class="dropdown" id="wrap-simulator">
+                <button type="button" class="dd-trigger" id="dd-simulator" onclick="toggleDropdown('wrap-simulator', event)">
+                    <span class="dd-label">Simulator</span>
+                    <span class="dd-val" id="val-simulator">Isaac Sim</span>
+                    <span class="dd-chevron">▾</span>
+                </button>
+                <div class="dd-menu">
+                    <button type="button" class="dd-item" id="opt-sim-gazebo" onclick="selectConfig({simulator: 'gazebo'}); closeAllDropdowns();">
+                        <span>Gazebo</span><span class="dd-check">✓</span>
+                    </button>
+                    <button type="button" class="dd-item active" id="opt-sim-isaac" onclick="selectConfig({simulator: 'isaac_sim'}); closeAllDropdowns();">
+                        <span>Isaac Sim</span><span class="dd-check">✓</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ARMS DROPDOWN -->
+            <div class="dropdown" id="wrap-arms">
+                <button type="button" class="dd-trigger" id="dd-arms" onclick="toggleDropdown('wrap-arms', event)">
+                    <span class="dd-label">Arms</span>
+                    <span class="dd-val" id="val-arms">Double</span>
+                    <span class="dd-chevron">▾</span>
+                </button>
+                <div class="dd-menu">
+                    <button type="button" class="dd-item" id="opt-arms-single" onclick="selectConfig({arms: 'single'}); closeAllDropdowns();">
+                        <span>Single Arm</span><span class="dd-check">✓</span>
+                    </button>
+                    <button type="button" class="dd-item active" id="opt-arms-double" onclick="selectConfig({arms: 'double'}); closeAllDropdowns();">
+                        <span>Double Arm</span><span class="dd-check">✓</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- FEED DROPDOWN -->
+            <div class="dropdown" id="wrap-feed">
+                <button type="button" class="dd-trigger" id="dd-feed" onclick="toggleDropdown('wrap-feed', event)">
+                    <span class="dd-label">Feed</span>
+                    <span class="dd-val" id="val-feed">3-View</span>
+                    <span class="dd-chevron">▾</span>
+                </button>
+                <div class="dd-menu">
+                    <button type="button" class="dd-item active" id="opt-feed-dual_robot" onclick="setCameraMode('dual_robot')">
+                        <span>Multi-Robot Coordination (3-View)</span><span class="dd-check">✓</span>
+                    </button>
+                    <button type="button" class="dd-item" id="opt-feed-gazebo" onclick="setCameraMode('gazebo')">
+                        <span>Simulated Endoscope (2-View)</span><span class="dd-check">✓</span>
+                    </button>
+                    <button type="button" class="dd-item" id="opt-feed-sim_anatomy" onclick="setCameraMode('sim_anatomy')">
+                        <span>Load Simulated Anatomy (Liver Retraction)</span><span class="dd-check">✓</span>
+                    </button>
+                    <button type="button" class="dd-item" id="opt-feed-webcam" onclick="setCameraMode('webcam')">
+                        <span>External Web Camera (2-View)</span><span class="dd-check">✓</span>
+                    </button>
+                    <button type="button" class="dd-item" id="opt-feed-video" onclick="setCameraMode('video')">
+                        <span>Pre-recorded Video</span><span class="dd-check">✓</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 1ST CLICK DROPDOWN -->
+            <div class="dropdown" id="wrap-click">
+                <button type="button" class="dd-trigger" id="dd-click" onclick="toggleDropdown('wrap-click', event)">
+                    <span class="dd-label">1st Click</span>
+                    <span class="dd-val" id="val-click">Instrument</span>
+                    <span class="dd-chevron">▾</span>
+                </button>
+                <div class="dd-menu">
+                    <button type="button" class="dd-item active" id="opt-click-tool_first" onclick="setClickOrder('tool_first')">
+                        <span>Instrument</span><span class="dd-check">✓</span>
+                    </button>
+                    <button type="button" class="dd-item" id="opt-click-organ_first" onclick="setClickOrder('organ_first')">
+                        <span>Organ</span><span class="dd-check">✓</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="v-divider"></div>
+
+            <button type="button" class="btn-launch" id="btn-launch-sim" onclick="launchSimulator()">▶ Launch</button>
+            <button type="button" class="btn-stop-sim" id="btn-stop-sim" onclick="stopSimulator()">⏹ Stop</button>
+        </nav>
+
+        <div class="health-bar">
+            <div class="pill" title="Simulator Orchestrator Status">
+                <span class="dot" id="dot-backend"></span>
+                <span id="lbl-backend-pill">Backend: Stopped</span>
+            </div>
+            <div class="pill" title="Endoscope Camera Stream">
+                <span class="dot" id="dot-endo"></span>Endo
+            </div>
+            <div class="pill" title="Simulator Scene Overview Stream">
+                <span class="dot" id="dot-over"></span>Overview
+            </div>
+            <div class="pill" title="Robot Telemetry & Control Loop">
+                <span class="dot" id="dot-telem"></span>Telem
+            </div>
+        </div>
+    </header>
+
+    <!-- CONDITIONAL VIDEO PLAYBACK STRIP (VISIBLE ONLY IN VIDEO MODE) -->
+    <div class="video-toolbar" id="video-toolbar">
+        <div class="video-toolbar-group" id="video-path-container">
+            <input type="file" id="video-file-input" accept="video/*" />
+            <button type="button" class="btn-sm" onclick="submitVideoPath()" style="background: #3b82f6;">Load Video</button>
+        </div>
+        <div class="video-toolbar-group" id="video-controls-container">
+            <button type="button" class="btn-sm" onclick="sendVideoCommand('play')" style="background: #10b981;">▶ Play</button>
+            <button type="button" class="btn-sm" onclick="sendVideoCommand('pause')" style="background: #f59e0b;">⏸ Pause</button>
+            <button type="button" class="btn-sm" onclick="sendVideoCommand('replay')" style="background: #6366f1;">🔄 Replay</button>
+        </div>
+    </div>
+
+    <!-- CONDITIONAL SIMULATED ANATOMY KEYBOARD STRIP -->
+    <div class="video-toolbar" id="sim-anatomy-toolbar">
+        <div class="video-toolbar-group">
+            <span style="color: #34d399; font-weight: bold; font-size: 0.85rem;">Liver Retraction Keys (W/S/A/D/Q/E, R):</span>
+            <button type="button" class="btn-sm" onclick="sendSimKey('w')" style="background: #2563eb;">W</button>
+            <button type="button" class="btn-sm" onclick="sendSimKey('s')" style="background: #2563eb;">S</button>
+            <button type="button" class="btn-sm" onclick="sendSimKey('a')" style="background: #2563eb;">A</button>
+            <button type="button" class="btn-sm" onclick="sendSimKey('d')" style="background: #2563eb;">D</button>
+            <button type="button" class="btn-sm" onclick="sendSimKey('q')" style="background: #0d9488;">Q</button>
+            <button type="button" class="btn-sm" onclick="sendSimKey('e')" style="background: #0d9488;">E</button>
+            <button type="button" class="btn-sm" onclick="sendSimKey('r')" style="background: #6366f1;">Reset</button>
+            <button type="button" class="btn-sm" onclick="sendSimKey('stop')" style="background: #dc2626;">Stop</button>
+        </div>
+    </div>
+
+    <div id="collision-banner"></div>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="main-container">
+        <div class="stage-area">
+
+            <!-- STANDARD 2-VIEW LAYOUT -->
+            <div class="feeds-container" id="standard-feeds" style="display: none;">
+                <div class="view-panel">
+                    <div class="view-header">
+                        <h3 id="standard-title-1">Simulated Endoscope Camera (Tracking View)</h3>
+                        <span class="view-tag interactive">Interactive</span>
+                    </div>
+                    <div class="video-container border-idle" id="sam-container">
+                        <img id="sam-video" class="interactive-stream" src="" alt="Tracking Stream" draggable="false" />
+                    </div>
+                </div>
+
+                <div class="view-panel">
+                    <div class="view-header">
+                        <h3 id="standard-title-2">Simulator Scene Overview</h3>
+                        <span class="view-tag">Scene</span>
+                    </div>
+                    <div class="video-container border-idle">
+                        <img id="gazebo-video" src="" alt="Waiting for Simulator Overview..." />
+                    </div>
+                </div>
+            </div>
+
+            <!-- MULTI-ROBOT COORDINATION 3-VIEW LAYOUT -->
+            <div class="feeds-container" id="dual-feeds">
+                <div class="view-panel">
+                    <div class="view-header">
+                        <h3 id="dual-title-1">1. Live External Webcam (R1 Imitation)</h3>
+                        <span class="view-tag interactive">Interactive</span>
+                    </div>
+                    <div class="video-container border-idle" id="dual-webcam-container">
+                        <img id="dual-webcam-video" class="interactive-stream" src="/video_feed/webcam" alt="Standing Webcam Stream" draggable="false" />
+                    </div>
+                </div>
+
+                <div class="view-panel">
+                    <div class="view-header">
+                        <h3 id="dual-title-2">2. Simulator Scene Overview (Both Arms)</h3>
+                        <span class="view-tag">Scene</span>
+                    </div>
+                    <div class="video-container border-idle">
+                        <img id="dual-overview-video" src="/video_feed/overview" alt="Simulator Overview Stream" draggable="false" />
+                    </div>
+                </div>
+
+                <div class="view-panel">
+                    <div class="view-header">
+                        <h3 id="dual-title-3">3. Robot 2 Endoscope Camera (IBVS + RCM)</h3>
+                        <span class="view-tag interactive">Interactive</span>
+                    </div>
+                    <div class="video-container border-idle" id="dual-endoscope-container">
+                        <img id="dual-endoscope-video" class="interactive-stream" src="/video_feed/gazebo" alt="Robot 2 Endoscope Stream" draggable="false" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="stage-hint">
+                <b>Click / Drag</b> on any Interactive view to segment targets • <b>Right-click</b> to clear selection
+            </div>
+        </div>
+
+        <!-- COLLAPSIBLE RIGHT CONTROL DRAWER -->
+        <aside class="drawer-wrapper" id="drawer-wrapper">
+            <button type="button" class="drawer-toggle-btn" id="drawer-toggle-btn" onclick="toggleDrawer()" title="Hide Controls" aria-label="Toggle Task and Robot Controls">
+                ›
+            </button>
+
+            <div class="right-panel" id="right-panel">
+                <div>
+                    <h3 class="section-title">Task &amp; Robot Controls</h3>
+                    <div class="config-note" id="config-note">
+                        Active: dVRK PSM • Isaac Sim • Double Arm
+                    </div>
+
+                    <div class="control-group">
+                        <label class="toggle-row highlight">
+                            <span>Enable Auto-Detection (AI)</span>
+                            <span class="switch">
+                                <input type="checkbox" id="chk-auto-detect" onchange="handleAutoDetect(this)">
+                                <span class="slider"></span>
+                            </span>
+                        </label>
+
+                        <label class="toggle-row highlight">
+                            <span style="color: #34d399;">Use Neuro-Symbolic Framework (B3 + DARES + YOLO)</span>
+                            <span class="switch">
+                                <input type="checkbox" id="chk-use-framework" onchange="handleFrameworkToggle(this)">
+                                <span class="slider"></span>
+                            </span>
+                        </label>
+
+                        <label class="toggle-row" style="padding-left: 10px;">
+                            <span style="color: #a7f3d0; font-size: 0.85rem;">Fine Dissection Lock</span>
+                            <span class="switch">
+                                <input type="checkbox" id="chk-fine-lock" onchange="handleFineLockToggle(this)">
+                                <span class="slider"></span>
+                            </span>
+                        </label>
+
+                        <label class="toggle-row">
+                            <span id="lbl-imitation">Enable Imitation Mode (R1)</span>
+                            <span class="switch">
+                                <input type="checkbox" id="chk-imitation" onchange="handleRobotToggle('imitation', this)">
+                                <span class="slider"></span>
+                            </span>
+                        </label>
+
+                        <label class="toggle-row">
+                            <span id="lbl-tracking">Enable IBVS Tracking (R2)</span>
+                            <span class="switch">
+                                <input type="checkbox" id="chk-tracking" onchange="handleRobotToggle('tracking', this)">
+                                <span class="slider"></span>
+                            </span>
+                        </label>
+
+                        <label class="toggle-row">
+                            <span>3D Safety Zones Visualization</span>
+                            <span class="switch">
+                                <input type="checkbox" id="chk-zones" checked onchange="toggleSafetyZones(this)">
+                                <span class="slider"></span>
+                            </span>
+                        </label>
+
+                        <label class="toggle-row">
+                            <span>Diagnostic Terminal</span>
+                            <span class="switch">
+                                <input type="checkbox" id="chk-logs" onchange="toggleLogs(this)">
+                                <span class="slider"></span>
+                            </span>
+                        </label>
+
+                        <label class="toggle-row">
+                            <span>Backend Launch Logs</span>
+                            <span class="switch">
+                                <input type="checkbox" id="chk-launch-cmds" onchange="toggleLaunchBox(this)">
+                                <span class="slider"></span>
+                            </span>
+                        </label>
+                    </div>
+
+                    <button type="button" class="estop-btn" onclick="emergencyStop()">⏹ STOP ALL ROBOTS</button>
+                    <div id="status-text">Robot Status: Idle</div>
+                </div>
+
+                <div class="launch-box" id="launch-box"></div>
+
+                <div class="log-section" id="log-section-container">
+                    <h3 class="section-title">Diagnostic Terminal</h3>
+                    <div class="terminal" id="terminal-console">
+                        <p style="color: #888;">&gt; Waiting for telemetry stream...</p>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        let currentConfig = { robot: 'psm', simulator: 'isaac_sim', arms: 'double' };
+        let currentSimStatus = 'stopped';
+        let currentCameraMode = 'dual_robot';
+        let currentClickOrder = 'tool_first';
+        const clickSequences = { default: 0, webcam: 0, gazebo: 0 };
+
+        // ==================== DROPDOWN MENU ENGINE ====================
+        function toggleDropdown(wrapperId, event) {
+            event.stopPropagation();
+            const wrapper = document.getElementById(wrapperId);
+            const trigger = wrapper.querySelector('.dd-trigger');
+            if (trigger.disabled || trigger.classList.contains('disabled')) return;
+
+            const wasOpen = wrapper.classList.contains('open');
+            closeAllDropdowns();
+            if (!wasOpen) {
+                wrapper.classList.add('open');
+                trigger.classList.add('open');
+            }
+        }
+
+        function closeAllDropdowns() {
+            document.querySelectorAll('.dropdown.open').forEach(el => {
+                el.classList.remove('open');
+                const trg = el.querySelector('.dd-trigger');
+                if (trg) trg.classList.remove('open');
+            });
+        }
+
+        document.addEventListener('click', closeAllDropdowns);
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeAllDropdowns();
+        });
+
+        // ==================== COLLAPSIBLE RIGHT DRAWER ====================
+        function applyDrawerState(collapsed) {
+            const wrapper = document.getElementById('drawer-wrapper');
+            const btn = document.getElementById('drawer-toggle-btn');
+            wrapper.classList.toggle('collapsed', collapsed);
+            btn.innerText = collapsed ? '‹' : '›';
+            btn.title = collapsed ? 'Show Task & Robot Controls' : 'Hide Task & Robot Controls';
+        }
+
+        function toggleDrawer() {
+            const wrapper = document.getElementById('drawer-wrapper');
+            const nextCollapsed = !wrapper.classList.contains('collapsed');
+            applyDrawerState(nextCollapsed);
+            try { localStorage.setItem('sn_drawer_collapsed', nextCollapsed ? '1' : '0'); } catch (_) {}
+        }
+
+        try {
+            if (localStorage.getItem('sn_drawer_collapsed') === '1') {
+                applyDrawerState(true);
+            }
+        } catch (_) {}
+
+        // ==================== BACKEND STATE & CONFIG ====================
+        function applyBackendState(data) {
+            if (!data) return;
+            const simStatus = data.sim_status || 'stopped';
+            currentSimStatus = simStatus;
+
+            const dot = document.getElementById('dot-backend');
+            const pillLbl = document.getElementById('lbl-backend-pill');
+            dot.classList.remove('live', 'starting', 'error');
+            if (simStatus === 'running') {
+                dot.classList.add('live');
+                pillLbl.innerText = 'Backend: Running';
+                const statusEl = document.getElementById('status-text');
+                if (statusEl.innerText === 'Backend: Launching simulator...') {
+                    statusEl.innerText = 'Robot Status: Ready (Simulator Running)';
+                }
+            } else if (simStatus === 'starting') {
+                dot.classList.add('starting');
+                pillLbl.innerText = 'Backend: Starting...';
+            } else if (simStatus === 'error') {
+                dot.classList.add('error');
+                pillLbl.innerText = 'Backend: Error';
+            } else {
+                pillLbl.innerText = 'Backend: Stopped';
+            }
+
+            const btnLaunch = document.getElementById('btn-launch-sim');
+            btnLaunch.disabled = (simStatus === 'starting');
+            btnLaunch.innerText = (simStatus === 'starting') ? '⏳ Starting...' : '▶ Launch';
+
+            const simReady = (simStatus === 'running');
+            const chkImit = document.getElementById('chk-imitation');
+            const chkTrack = document.getElementById('chk-tracking');
+            chkImit.disabled = !simReady;
+            chkTrack.disabled = !simReady;
+            chkImit.title = simReady ? '' : 'Launch simulator first';
+            chkTrack.title = simReady ? '' : 'Launch simulator first';
+
+            if (data.active_tasks) {
+                chkImit.checked = !!data.active_tasks.imitation;
+                chkTrack.checked = !!data.active_tasks.tracking;
+            }
+
+            if (data.sim_message) {
+                const note = document.getElementById('config-note');
+                const stack = data.active_stack;
+                const stackStr = stack
+                    ? `${stack.robot === 'psm' ? 'dVRK PSM' : 'Niryo Ned2'} • ${stack.simulator === 'isaac_sim' ? 'Isaac Sim' : 'Gazebo'} • ${stack.arms === 'double' ? 'Double' : 'Single'}`
+                    : 'None loaded';
+                note.innerText = `${data.sim_message}\nLoaded: ${stackStr}`;
+            }
+
+            if (Array.isArray(data.backend_logs)) {
+                const box = document.getElementById('launch-box');
+                box.innerHTML = '';
+                if (data.backend_logs.length === 0) {
+                    box.innerHTML = '<div style="color:#6b7280;">No backend logs yet. Click Launch.</div>';
+                } else {
+                    data.backend_logs.forEach(line => {
+                        const div = document.createElement('div');
+                        div.innerText = line;
+                        box.appendChild(div);
+                    });
+                    box.scrollTop = box.scrollHeight;
+                }
+            }
+        }
+
+        function launchSimulator() {
+            closeAllDropdowns();
+            document.getElementById('chk-launch-cmds').checked = true;
+            document.getElementById('launch-box').style.display = 'flex';
+            document.getElementById('status-text').innerText = 'Backend: Launching simulator...';
+            fetch('/launch_simulator', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(currentConfig)
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    applyConfigUI(data.config, data.camera_mode);
+                    applyBackendState(data);
+                }
+            });
+        }
+
+        function stopSimulator() {
+            closeAllDropdowns();
+            document.getElementById('status-text').innerText = 'Backend: Stopping simulator...';
+            fetch('/stop_simulator', { method: 'POST' })
+                .then(r => r.json())
+                .then(data => {
+                    applyBackendState(data);
+                    document.getElementById('status-text').innerText = 'Robot Status: Stopped';
+                });
+        }
+
+        function applyConfigUI(cfg, cameraMode) {
+            currentConfig = cfg;
+
+            // Robot dropdown
+            document.getElementById('opt-robot-niryo').classList.toggle('active', cfg.robot === 'niryo_ned2');
+            document.getElementById('opt-robot-psm').classList.toggle('active', cfg.robot === 'psm');
+            document.getElementById('val-robot').innerText = (cfg.robot === 'psm') ? 'dVRK PSM' : 'Niryo Ned2';
+
+            // Simulator dropdown (PSM locks to Isaac Sim)
+            const optGazebo = document.getElementById('opt-sim-gazebo');
+            const optIsaac = document.getElementById('opt-sim-isaac');
+            optGazebo.classList.toggle('active', cfg.simulator === 'gazebo');
+            optIsaac.classList.toggle('active', cfg.simulator === 'isaac_sim');
+            optGazebo.disabled = (cfg.robot === 'psm');
+            optGazebo.title = (cfg.robot === 'psm') ? 'dVRK PSM requires Isaac Sim' : '';
+            document.getElementById('val-simulator').innerText = (cfg.simulator === 'isaac_sim') ? 'Isaac Sim' : 'Gazebo';
+
+            // Arms dropdown (Gazebo locks to Single Arm)
+            const optSingle = document.getElementById('opt-arms-single');
+            const optDouble = document.getElementById('opt-arms-double');
+            optSingle.classList.toggle('active', cfg.arms === 'single');
+            optDouble.classList.toggle('active', cfg.arms === 'double');
+            optDouble.disabled = (cfg.simulator === 'gazebo');
+            optDouble.title = (cfg.simulator === 'gazebo') ? 'Gazebo supports Single Arm Niryo Ned2 only' : '';
+            document.getElementById('val-arms').innerText = (cfg.arms === 'double') ? 'Double' : 'Single';
+
+            // Task labels
+            document.getElementById('lbl-imitation').innerText = cfg.arms === 'double'
+                ? 'Enable Imitation Mode (R1)' : 'Enable Imitation Mode (Single Arm)';
+            document.getElementById('lbl-tracking').innerText = cfg.arms === 'double'
+                ? 'Enable IBVS Tracking (R2)' : 'Enable IBVS Tracking (Single Arm)';
+
+            if (cameraMode && currentCameraMode !== cameraMode) {
+                syncFeedDropdown(cameraMode);
+                renderCameraLayout(cameraMode);
+            }
+        }
+
+        function selectConfig(partial) {
+            const next = { ...currentConfig, ...partial };
+            if (partial.robot === 'psm') {
+                next.simulator = 'isaac_sim';
+            }
+            if (partial.simulator === 'gazebo') {
+                next.robot = 'niryo_ned2';
+                next.arms = 'single';
+            }
+
+            fetch('/set_config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(next)
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    applyConfigUI(data.config, data.camera_mode);
+                }
+            });
+        }
+
+        // ==================== FEED & CLICK ORDER DROPDOWNS ====================
+        const FEED_SHORT_LABELS = {
+            dual_robot: '3-View',
+            gazebo: 'Endoscope',
+            webcam: 'Webcam',
+            video: 'Video'
+        };
+
+        function syncFeedDropdown(mode) {
+            currentCameraMode = mode;
+            const shortLabel = (mode === 'sim_anatomy') ? 'SimAnatomy' : (FEED_SHORT_LABELS[mode] || mode);
+            document.getElementById('val-feed').innerText = shortLabel;
+            ['dual_robot', 'gazebo', 'sim_anatomy', 'webcam', 'video'].forEach(m => {
+                const el = document.getElementById(`opt-feed-${m}`);
+                if (el) el.classList.toggle('active', m === mode);
+            });
+        }
+
+        function setCameraMode(mode) {
+            closeAllDropdowns();
+            syncFeedDropdown(mode);
+            fetch('/set_camera', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ camera_mode: mode })
+            })
+            .then(() => renderCameraLayout(mode))
+            .catch(() => renderCameraLayout(mode));
+        }
+
+        function setClickOrder(order) {
+            closeAllDropdowns();
+            currentClickOrder = order;
+            document.getElementById('val-click').innerText = (order === 'tool_first') ? 'Instrument' : 'Organ';
+            document.getElementById('opt-click-tool_first').classList.toggle('active', order === 'tool_first');
+            document.getElementById('opt-click-organ_first').classList.toggle('active', order === 'organ_first');
+            clickSequences.default = clickSequences.webcam = clickSequences.gazebo = 0;
+            fetch('/clear', { method: 'POST' });
+        }
+
+        function renderCameraLayout(mode) {
+            const videoToolbar = document.getElementById('video-toolbar');
+            const simAnatomyToolbar = document.getElementById('sim-anatomy-toolbar');
+            const standardFeeds = document.getElementById('standard-feeds');
+            const dualFeeds = document.getElementById('dual-feeds');
+            const title1 = document.getElementById('standard-title-1');
+            const title2 = document.getElementById('standard-title-2');
+
+            videoToolbar.style.display = (mode === 'video') ? 'flex' : 'none';
+            if (simAnatomyToolbar) simAnatomyToolbar.style.display = (mode === 'sim_anatomy') ? 'flex' : 'none';
+
+            if (mode === 'dual_robot') {
+                standardFeeds.style.display = 'none';
+                dualFeeds.style.display = 'flex';
+                document.getElementById('sam-video').src = '';
+                document.getElementById('gazebo-video').src = '';
+                document.getElementById('dual-webcam-video').src = '/video_feed/webcam';
+                document.getElementById('dual-overview-video').src = '/video_feed/overview';
+                document.getElementById('dual-endoscope-video').src = '/video_feed/gazebo';
+            } else {
+                dualFeeds.style.display = 'none';
+                standardFeeds.style.display = 'flex';
+                if (mode === 'webcam') {
+                    title1.innerText = 'Live External Webcam (Imitation View)';
+                    title2.innerText = 'Simulator Scene Overview';
+                } else if (mode === 'video') {
+                    title1.innerText = 'Pre-recorded Video (Tracking View)';
+                    title2.innerText = 'Simulator Scene Overview';
+                } else if (mode === 'sim_anatomy') {
+                    title1.innerText = 'Simulated Anatomy Endoscope + Safety Shield';
+                    title2.innerText = 'Abdominal Cavity Overview (Both Robots)';
+                } else {
+                    title1.innerText = 'Simulated Endoscope Camera (IBVS View)';
+                    title2.innerText = 'Simulator Scene Overview';
+                }
+                document.getElementById('dual-webcam-video').src = '';
+                document.getElementById('dual-overview-video').src = '';
+                document.getElementById('dual-endoscope-video').src = '';
+                const bust = Date.now();
+                document.getElementById('sam-video').src = `/video_feed/${mode}?t=${bust}`;
+                document.getElementById('gazebo-video').src = `/video_feed/overview?t=${bust}`;
+            }
+        }
+
+        // ==================== INTERACTIVE SEGMENTATION ====================
+        function attachInteractiveHandlers(imgElement, fixedCameraMode) {
+            let startX = 0, startY = 0;
+            const seqKey = fixedCameraMode || 'default';
+
+            imgElement.addEventListener('mousedown', function(event) {
+                if (event.button !== 0) return;
+                const rect = imgElement.getBoundingClientRect();
+                startX = (event.clientX - rect.left) * (imgElement.naturalWidth / rect.width);
+                startY = (event.clientY - rect.top) * (imgElement.naturalHeight / rect.height);
+            });
+
+            imgElement.addEventListener('mouseup', function(event) {
+                if (event.button !== 0) return;
+                const rect = imgElement.getBoundingClientRect();
+                const endX = (event.clientX - rect.left) * (imgElement.naturalWidth / rect.width);
+                const endY = (event.clientY - rect.top) * (imgElement.naturalHeight / rect.height);
+
+                const currentTarget = (currentClickOrder === 'tool_first')
+                    ? ((clickSequences[seqKey] === 0) ? 'tool' : 'organ')
+                    : ((clickSequences[seqKey] === 0) ? 'organ' : 'tool');
+                clickSequences[seqKey] = (clickSequences[seqKey] + 1) % 2;
+
+                const dist = Math.hypot(endX - startX, endY - startY);
+                const payload = (dist < 5)
+                    ? { type: "point", data: [startX, startY], target: currentTarget }
+                    : { type: "box", data: [Math.min(startX, endX), Math.min(startY, endY), Math.max(startX, endX), Math.max(startY, endY)], target: currentTarget };
+                if (fixedCameraMode) payload.camera_mode = fixedCameraMode;
+
+                fetch('/click', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+            });
+
+            imgElement.addEventListener('contextmenu', function(event) {
+                event.preventDefault();
+                clickSequences[seqKey] = 0;
+                const body = fixedCameraMode ? { camera_mode: fixedCameraMode } : {};
+                fetch('/clear', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+            });
+        }
+
+        attachInteractiveHandlers(document.getElementById('sam-video'), null);
+        attachInteractiveHandlers(document.getElementById('dual-webcam-video'), 'webcam');
+        attachInteractiveHandlers(document.getElementById('dual-endoscope-video'), 'gazebo');
+
+        // ==================== VIDEO & TASK CONTROLS ====================
+        function submitVideoPath() {
+            const fileInput = document.getElementById('video-file-input');
+            const statusText = document.getElementById('status-text');
+            if (fileInput.files.length === 0) { alert("Please select a video file first."); return; }
+            const formData = new FormData();
+            formData.append("video", fileInput.files[0]);
+            statusText.innerText = "System: Uploading video...";
+            fetch('/upload_video', { method: 'POST', body: formData })
+                .then(r => r.json())
+                .then(data => {
+                    statusText.innerText = (data.status === "success")
+                        ? "System: Video loaded (PAUSED on Frame 1)." : "System: Error loading video.";
+                });
+        }
+
+        function sendVideoCommand(action) {
+            fetch('/video_control', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action })
+            });
+        }
+
+        function handleAutoDetect(checkbox) {
+            const isChecked = checkbox.checked;
+            const ddClick = document.getElementById('dd-click');
+            ddClick.disabled = isChecked;
+            ddClick.classList.toggle('disabled', isChecked);
+            ddClick.title = isChecked ? 'Disabled while Auto-Detection (AI) is active' : '';
+            if (isChecked) closeAllDropdowns();
+
+            document.getElementById('status-text').innerText = isChecked
+                ? "System: AI Scanning for Instruments..." : "System: Manual Mode Active.";
+            fetch('/toggle_auto_detect', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ auto_detect: isChecked })
+            });
+        }
+
+        function handleFrameworkToggle(checkbox) {
+            const isChecked = checkbox.checked;
+            document.getElementById('status-text').innerText = isChecked
+                ? "System: Neuro-Symbolic Framework Active (B3 + DARES + YOLO)..."
+                : "System: Legacy SAM2/ZoeDepth Mode Active.";
+            fetch('/toggle_framework', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ use_framework: isChecked })
+            });
+        }
+
+        function handleFineLockToggle(checkbox) {
+            fetch('/toggle_framework', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ fine_dissection_lock: checkbox.checked })
+            });
+        }
+
+        function sendSimKey(key) {
+            fetch('/sim_anatomy/key', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ key: key })
+            }).catch(err => console.error("Sim key error:", err));
+        }
+
+        window.addEventListener('keydown', function(event) {
+            if (currentCameraMode !== 'sim_anatomy') return;
+            const k = event.key.toLowerCase();
+            if (['w', 's', 'a', 'd', 'q', 'e', 'r'].includes(k)) {
+                event.preventDefault();
+                sendSimKey(k);
+            } else if (k === ' ') {
+                event.preventDefault();
+                sendSimKey('stop');
+            }
+        });
+
+        function handleRobotToggle(mode, checkbox) {
+            if (checkbox.checked && currentConfig.arms === 'single') {
+                if (mode === 'imitation') document.getElementById('chk-tracking').checked = false;
+                if (mode === 'tracking') document.getElementById('chk-imitation').checked = false;
+            }
+            const cmd = checkbox.checked
+                ? mode
+                : (mode === 'imitation' ? 'stop_imitation' : 'stop_tracking');
+            sendControlRequest(cmd);
+        }
+
+        function emergencyStop() {
+            document.getElementById('chk-imitation').checked = false;
+            document.getElementById('chk-tracking').checked = false;
+            sendControlRequest('stop');
+        }
+
+        function sendControlRequest(command) {
+            fetch('/control_robot', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ command })
+            })
+            .then(r => r.json())
+            .then(data => { document.getElementById('status-text').innerText = "Robot Status: " + data.status; })
+            .catch(() => { document.getElementById('status-text').innerText = "Robot Status: Connection Error."; });
+        }
+
+        function toggleSafetyZones(checkbox) {
+            fetch('/toggle_zones', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ show_zones: checkbox.checked })
+            });
+        }
+
+        function toggleLaunchBox(checkbox) {
+            document.getElementById('launch-box').style.display = checkbox.checked ? 'flex' : 'none';
+        }
+
+        let logsEnabled = false;
+        const terminal = document.getElementById('terminal-console');
+        function toggleLogs(checkbox) {
+            logsEnabled = checkbox.checked;
+            document.getElementById('log-section-container').style.display = logsEnabled ? 'flex' : 'none';
+            if (logsEnabled) terminal.innerHTML = '<p style="color:#888;">&gt; Resuming telemetry stream...</p>';
+        }
+
+        // ==================== HEALTH & TELEMETRY ====================
+        function refreshHealth() {
+            fetch('/config').then(r => r.json()).then(data => {
+                applyConfigUI(data.config, null);
+                applyBackendState(data);
+                document.getElementById('dot-endo').classList.toggle('live', !!data.health.endoscope_live);
+                document.getElementById('dot-over').classList.toggle('live', !!data.health.overview_live);
+                document.getElementById('dot-telem').classList.toggle('live', !!data.health.telemetry_live);
+            }).catch(() => {});
+        }
+        refreshHealth();
+        setInterval(refreshHealth, 1500);
+
+        const eventSource = new EventSource('/telemetry');
+        eventSource.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+            const activeContainers = [
+                document.getElementById('sam-container'),
+                document.getElementById('dual-endoscope-container')
+            ];
+            const banner = document.getElementById('collision-banner');
+
+            if (data.zone_status === 'red') {
+                banner.style.display = 'block';
+                banner.className = 'banner-red';
+                banner.innerText = '⚠️ CRITICAL: INSTRUMENT ENTERED RED ZONE ⚠️';
+            } else if (data.zone_status === 'orange') {
+                banner.style.display = 'block';
+                banner.className = 'banner-orange';
+                banner.innerText = '⚠️ WARNING: INSTRUMENT ENTERED ORANGE ZONE ⚠️';
+            } else {
+                banner.style.display = 'none';
+                banner.className = '';
+            }
+
+            const borderClass = !data.detected ? 'video-container border-idle'
+                : (data.visual_state === 'chasing' ? 'video-container border-chasing'
+                : (data.visual_state === 'middle' ? 'video-container border-middle' : 'video-container border-resting'));
+            activeContainers.forEach(c => { if (c) c.className = borderClass; });
+
+            if (logsEnabled && data.robot_log && data.robot_log.trim() !== "") {
+                let logClass = "";
+                if (data.robot_log.includes("[CRITICAL ALERT]") || data.robot_log.includes("[IK ERROR]")) logClass = "log-err";
+                else if (data.robot_log.includes("[CHASING]") || data.robot_log.includes("Warning")) logClass = "log-warn";
+
+                const p = document.createElement('p');
+                if (logClass) p.className = logClass;
+                p.innerText = data.robot_log;
+                terminal.appendChild(p);
+                while (terminal.childNodes.length > 50) terminal.removeChild(terminal.firstChild);
+                terminal.scrollTop = terminal.scrollHeight;
+            }
+        };
+    </script>
+</body>
+</html>

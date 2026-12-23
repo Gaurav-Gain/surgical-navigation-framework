@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Model Weights & Large Binaries (downloaded via scripts/download_weights.sh)
+*.pth
+*.pt
+*.onnx
+*.safetensors
+*.ckpt
+*.bin
+
+# Datasets, Recordings & Outputs
+*.mp4
+*.avi
+*.mkv
+*.bag
+uploads/
+results/
+tip coordinates/*.csv
+
+# Environment & IDE
+.env
+.venv/
+.vscode/
+.idea/
+*.log

@@ -60,6 +60,7 @@ class ConformalSafetyShield:
         retreat_vel_m_s: float = 0.04,
         critical_dist_m: float = 0.015,
         non_worsening_tol: float = 0.02,
+        reframe_exit_hysteresis_px: float = 18.0,
     ) -> None:
         self.fx = float(fx)
         self.fy = float(fy)
@@ -73,6 +74,8 @@ class ConformalSafetyShield:
         self.retreat_vel_m_s = float(retreat_vel_m_s)
         self.critical_dist_m = float(critical_dist_m)
         self.non_worsening_tol = float(non_worsening_tol)
+        self.reframe_exit_hysteresis_px = float(reframe_exit_hysteresis_px)
+        self._last_action: str = "CenterTool"
 
     def _safe_bounds_norm(self, border_frac: Optional[float] = None) -> Tuple[float, float]:
         bf = self.safe_border_frac if border_frac is None else float(border_frac)
@@ -144,12 +147,16 @@ class ConformalSafetyShield:
     ) -> ShieldDecision:
         t0 = time.perf_counter()
 
+        def _finish(dec: ShieldDecision) -> ShieldDecision:
+            self._last_action = dec.action
+            return dec
+
         # 0. Critical OAR proximity or collision -> SafeRetreat (never suppressed by lock)
         if (min_oar_dist_m is not None and min_oar_dist_m < self.critical_dist_m) or oar_alert_tier == "CRITICAL":
             vel = (0.0, 0.0, -self.retreat_vel_m_s)
             m = self._predict_min_margin(protected_anchors, vel, q_seg, eps_dyn, q_z, border_frac_override, per_organ_q_seg)
             lat = (time.perf_counter() - t0) * 1000.0
-            return ShieldDecision(
+            return _finish(ShieldDecision(
                 action="SafeRetreat",
                 status_tag="CERTIFIED" if m >= 0.0 else "DEGRADED_BEST_EFFORT",
                 cmd_vx_vy_vz=vel,
@@ -157,14 +164,14 @@ class ConformalSafetyShield:
                 min_margin_px=round(m * self.fx, 2),
                 filter_latency_ms=round(lat, 5),
                 reason="CRITICAL_OAR_PROXIMITY",
-            )
+            ))
 
         # 1. View-quality / CRC abstention -> Hold
         if abstained:
             vel = (0.0, 0.0, 0.0)
             m = self._predict_min_margin(protected_anchors, vel, q_seg, eps_dyn, q_z, border_frac_override, per_organ_q_seg)
             lat = (time.perf_counter() - t0) * 1000.0
-            return ShieldDecision(
+            return _finish(ShieldDecision(
                 action="Hold",
                 status_tag="ABSTAINED",
                 cmd_vx_vy_vz=vel,
@@ -172,7 +179,7 @@ class ConformalSafetyShield:
                 min_margin_px=round(m * self.fx, 2),
                 filter_latency_ms=round(lat, 5),
                 reason="ABSTAINED_HOLD",
-            )
+            ))
 
         # Build 4 candidate velocities in lexicographic clinical preference order
         tx, ty = tool_x_norm
@@ -198,6 +205,9 @@ class ConformalSafetyShield:
             candidates.append(("PullBack", v_pullback))
         candidates.append(("Hold", v_hold))
 
+        in_reframe_mode = self._last_action in ("MultiOrganReframe", "PullBack")
+        hyst_norm = self.reframe_exit_hysteresis_px / max(self.fx, 1.0)
+
         m_hold = self._predict_min_margin(protected_anchors, v_hold, q_seg, eps_dyn, q_z, border_frac_override, per_organ_q_seg)
         best_action = "Hold"
         best_vel = v_hold
@@ -209,9 +219,10 @@ class ConformalSafetyShield:
                 best_margin = m
                 best_action = name
                 best_vel = vel
-            if m >= 0.0:
+            cert_thresh = hyst_norm if (name == "CenterTool" and in_reframe_mode) else 0.0
+            if m >= cert_thresh:
                 lat = (time.perf_counter() - t0) * 1000.0
-                return ShieldDecision(
+                return _finish(ShieldDecision(
                     action=name,
                     status_tag="DEGRADED_OCCLUDED" if occluded else "CERTIFIED",
                     cmd_vx_vy_vz=vel,
@@ -219,11 +230,12 @@ class ConformalSafetyShield:
                     min_margin_px=round(m * self.fx, 2),
                     filter_latency_ms=round(lat, 5),
                     reason=f"CERTIFIED_{name}",
-                )
+                ))
             # Non-worsening rule for oversized organs already touching border at Hold (m_hold < 0)
-            if name in ("CenterTool", "MultiOrganReframe") and m_hold < 0.0 and m >= (m_hold - self.non_worsening_tol):
+            nw_thresh = (m_hold + hyst_norm) if (name == "CenterTool" and in_reframe_mode) else (m_hold - self.non_worsening_tol)
+            if name in ("CenterTool", "MultiOrganReframe") and m_hold < 0.0 and m >= nw_thresh:
                 lat = (time.perf_counter() - t0) * 1000.0
-                return ShieldDecision(
+                return _finish(ShieldDecision(
                     action=name,
                     status_tag="DEGRADED_OCCLUDED" if occluded else "CERTIFIED",
                     cmd_vx_vy_vz=vel,
@@ -231,11 +243,11 @@ class ConformalSafetyShield:
                     min_margin_px=round(m * self.fx, 2),
                     filter_latency_ms=round(lat, 5),
                     reason=f"CERTIFIED_NON_WORSENING_{name}",
-                )
+                ))
 
         # Deadlock-free minimum-violation fallback
         lat = (time.perf_counter() - t0) * 1000.0
-        return ShieldDecision(
+        return _finish(ShieldDecision(
             action=best_action,
             status_tag="DEGRADED_OCCLUDED" if occluded else "DEGRADED_BEST_EFFORT",
             cmd_vx_vy_vz=best_vel,
@@ -243,7 +255,7 @@ class ConformalSafetyShield:
             min_margin_px=round(best_margin * self.fx, 2),
             filter_latency_ms=round(lat, 5),
             reason=f"FALLBACK_MIN_VIOLATION_{best_action}",
-        )
+        ))
 
 
 def run_safety_shield_ablation_vs_reaction_time(

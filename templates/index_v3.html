@@ -788,6 +788,32 @@
                 </div>
             </div>
 
+            <!-- MANUAL OVERRIDE DROPDOWN -->
+            <div class="dropdown" id="wrap-override">
+                <button type="button" class="dd-trigger" id="dd-override" onclick="toggleDropdown('wrap-override', event)">
+                    <span class="dd-label">Override</span>
+                    <span class="dd-val" id="val-override">Auto</span>
+                    <span class="dd-chevron">▾</span>
+                </button>
+                <div class="dd-menu">
+                    <button type="button" class="dd-item active" id="opt-override-auto" onclick="setManualOverride('auto')">
+                        <span>Auto (Safety Shield)</span><span class="dd-check">✓</span>
+                    </button>
+                    <button type="button" class="dd-item" id="opt-override-centertool" onclick="setManualOverride('centertool')">
+                        <span>CenterTool</span><span class="dd-check">✓</span>
+                    </button>
+                    <button type="button" class="dd-item" id="opt-override-hold" onclick="setManualOverride('hold')">
+                        <span>Hold</span><span class="dd-check">✓</span>
+                    </button>
+                    <button type="button" class="dd-item" id="opt-override-zoom" onclick="setManualOverride('zoom')">
+                        <span>Zoom In (+1.5cm → Hold)</span><span class="dd-check">✓</span>
+                    </button>
+                    <button type="button" class="dd-item" id="opt-override-saferetreat" onclick="setManualOverride('saferetreat')">
+                        <span>SafeRetreat</span><span class="dd-check">✓</span>
+                    </button>
+                </div>
+            </div>
+
             <div class="v-divider"></div>
 
             <button type="button" class="btn-launch" id="btn-launch-sim" onclick="launchSimulator()">▶ Launch</button>
@@ -1235,16 +1261,18 @@
             });
         }
 
+        let lastManualFeedSwitchMs = 0;
+
         function setCameraMode(mode) {
+            lastManualFeedSwitchMs = Date.now();
             closeAllDropdowns();
             syncFeedDropdown(mode);
+            renderCameraLayout(mode);
             fetch('/set_camera', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ camera_mode: mode })
-            })
-            .then(() => renderCameraLayout(mode))
-            .catch(() => renderCameraLayout(mode));
+            }).catch(() => {});
         }
 
         function setClickOrder(order) {
@@ -1482,11 +1510,50 @@
             if (logsEnabled) terminal.innerHTML = '<p style="color:#888;">&gt; Resuming telemetry stream...</p>';
         }
 
+        const OVERRIDE_LABELS = {
+            auto: 'Auto',
+            centertool: 'CenterTool',
+            hold: 'Hold',
+            zoom: 'Zoom In',
+            saferetreat: 'SafeRetreat'
+        };
+
+        function applyManualOverrideUI(mode) {
+            const m = OVERRIDE_LABELS[mode] ? mode : 'auto';
+            const valEl = document.getElementById('val-override');
+            if (valEl) valEl.innerText = OVERRIDE_LABELS[m];
+            Object.keys(OVERRIDE_LABELS).forEach(k => {
+                const el = document.getElementById('opt-override-' + k);
+                if (el) el.classList.toggle('active', k === m);
+            });
+        }
+
+        function setManualOverride(mode) {
+            applyManualOverrideUI(mode);
+            closeAllDropdowns();
+            fetch('/set_manual_override', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode: mode })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.manual_override) applyManualOverrideUI(data.manual_override);
+                if (mode === 'zoom') setTimeout(refreshHealth, 1150);
+            })
+            .catch(() => {});
+        }
+
         // ==================== HEALTH & TELEMETRY ====================
         function refreshHealth() {
             fetch('/config').then(r => r.json()).then(data => {
                 applyConfigUI(data.config, null);
                 applyBackendState(data);
+                if (data.manual_override) applyManualOverrideUI(data.manual_override);
+                if (data.camera_mode && data.camera_mode !== currentCameraMode && (Date.now() - lastManualFeedSwitchMs) > 3000) {
+                    syncFeedDropdown(data.camera_mode);
+                    renderCameraLayout(data.camera_mode);
+                }
                 document.getElementById('dot-endo').classList.toggle('live', !!data.health.endoscope_live);
                 document.getElementById('dot-over').classList.toggle('live', !!data.health.overview_live);
                 document.getElementById('dot-telem').classList.toggle('live', !!data.health.telemetry_live);

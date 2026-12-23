@@ -2,7 +2,7 @@
 
 > **Author / Researcher:** Gaurav Gain (Roll No: `25MM61R04`), M.Tech in Medical Imaging and Informatics, School of Medical Science and Technology, IIT Kharagpur  
 > **Supervisors:** Dr. Debdoot Sheet & Dr. Subhamoy Mandal | **Primary Mentor:** Raviteja Sista  
-> **Last Updated:** December 21, 2026 | **Framework Status:** Code & Experiment Freeze Complete (`35/35` Unit Tests PASS, `9`-page IJCAI 2027 Paper Compiled)
+> **Last Updated:** December 23, 2026 | **Framework Status:** Production-Integrated (`38/38` Unit Tests PASS, `vision_v3.py` Unified Dashboard `28/28` PASS, Public GitHub Repo + `v1.0.0-weights` Release Live, `9`-page IJCAI 2027 Paper Compiled)
 
 ---
 
@@ -17,7 +17,7 @@ This folder (`/home/gaurav/surgical_navigation_antigravity/current concept base/
 | :--- | :--- | :--- | :--- |
 | **Phase 1** | ROS / MoveIt / Gazebo (Dockerized) | Single Niryo Ned2 | Sequential toggle between 1:1 Imitation OR IBVS Tracking, SAM 2 Tiny + ZoeDepth/DA_V2, software RCM, 3D organ proximity. |
 | **Phase 2** | NVIDIA Isaac Sim 5.1.0 + Isaac Lab (`isaac-sim` Docker) + Host Flask UI | Dual opposing Niryo Ned2 (`niryo_ned2` & `niryo_ned2_01`) | Decoupled dual-server UDP architecture (no ROS), concurrent R1 Imitation + R2 IBVS/RCM via pure visual coupling, 30 Hz RTX Replicator streaming, 3-View Flask dashboard (`http://localhost:5001`). |
-| **Phase 3 (Current)** | Modular IJCAI 2027 Framework (`framework/`) + `isaac-sim` PhysX + 10 Real Surgical Datasets | **Dual dVRK PSM** (`Robot_1`/`Robot_2`) & **Dual Niryo Ned2** (plus parked physical Ned2) | Fine-tuned **14-class Mask2Former B3** (`+Endoscapes2023`), **YOLOv8** (`distal+EMA_0.25`), **DARES** metric depth, split-conformal (`q_seg`, `q_Z`, `eps_dyn`) + **1D CRC**, **Clinical KG v2 (`R1–R6`)**, **5-Action Conformal Safety Shield**, **RCM Governance (`A3_Pivot_Drift_AdaptVel`)**, **14-col PHI-free Audit CSV**, **25.18 FPS** async GPU execution, and 9-page IJCAI paper. |
+| **Phase 3 (Current)** | Modular IJCAI 2027 Framework (`framework/`) + Unified `vision_v3.py` + `isaac-sim-latest` PhysX + 10 Real Surgical Datasets | **Dual dVRK PSM** (`Robot_1`/`Robot_2`, incl. **2-Arm Liver Retraction**), **Dual Niryo Ned2**, & **Gazebo Ned2** (plus parked physical Ned2) | Fine-tuned **14-class Mask2Former B3** (`+Endoscapes2023`), **YOLOv8** (`distal+EMA_0.25`), **DARES** metric depth, **pairwise relative-depth calibration**, split-conformal (`q_seg`, `q_Z`, `eps_dyn`) + **4-dataset joint CRC (`lambda=0.35`)**, **Option 1 local-plume smoke detection**, **Clinical KG v2 (`R1–R6`)**, **5-Action Conformal Safety Shield** (`18 px` reframe hysteresis), **25%/60% elliptical centering hysteresis**, **RCM Governance**, **Manual Override (`Auto`/`CenterTool`/`Hold`/`Zoom +1.5cm->Hold`/`SafeRetreat`)**, **25.18 FPS** async GPU execution, and public GitHub repo (`Gaurav-Gain/surgical-navigation-framework`). |
 
 ---
 
@@ -48,8 +48,12 @@ This folder (`/home/gaurav/surgical_navigation_antigravity/current concept base/
 ---
 
 ## 5. Quick-Start Commands
-- **Run all 35 framework unit/integration tests:**
+- **Run all 38 framework unit/integration tests:**
   `/home/gaurav/.conda/envs/sasvi/bin/python /home/gaurav/surgical_navigation_antigravity/framework/tests/run_all_tests.py`
+- **Launch Unified Dashboard v3 (Legacy SAM2 + Neuro-Symbolic Framework + Simulated Anatomy + Gazebo/Isaac Sim):**
+  `cd /home/gaurav && /home/gaurav/.conda/envs/sasvi/bin/python -u /home/gaurav/surgical_navigation_antigravity/vision_v3.py`
+- **Public GitHub Repository & Fine-Tuned Weights (`v1.0.0-weights`):**
+  `https://github.com/Gaurav-Gain/surgical-navigation-framework` (`./scripts/download_weights.sh`)
 - **Record all 4 live Dual-PSM Isaac Sim RTX MP4 demos (`15.81 cm` working distance):**
   `/home/gaurav/.conda/envs/sasvi/bin/python /home/gaurav/surgical_navigation_antigravity/framework/evaluation/isaac_sim_replay/record_dual_psm_4videos.py`
 - **Compile IJCAI 2027 paper (`main.pdf`):**

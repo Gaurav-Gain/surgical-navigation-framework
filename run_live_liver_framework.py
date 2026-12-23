@@ -45,6 +45,15 @@ MAX_JOINT_SPEED_RAD_S = 0.80
 
 INNER_DEADBAND_PX = 35.0
 OUTER_DEADBAND_PX = 65.0
+INNER_DEADBAND_FRAC = 0.25
+OUTER_DEADBAND_FRAC = 0.60
+
+
+def center_radial_frac(tip_px: Tuple[float, float], w: int, h: int) -> float:
+    """Normalized elliptical distance from frame center (0=center, 1=frame edge)."""
+    dx = (float(tip_px[0]) - w * 0.5) / max(w * 0.5, 1.0)
+    dy = (float(tip_px[1]) - h * 0.5) / max(h * 0.5, 1.0)
+    return float(np.hypot(dx, dy))
 
 
 class UDPFrameReceiver:
@@ -248,7 +257,7 @@ def main() -> None:
     print("=== LIVE 2-ARM NEURO-SYMBOLIC CAMERA GOVERNANCE ACTIVE ===", flush=True)
     start_t = time.monotonic()
     last_print = 0.0
-    center_deadband_holding = False
+    center_deadband_holding = True
     boundary_hold = False
     last_tip_3d: Optional[np.ndarray] = None
     last_raw_act: Optional[str] = None
@@ -316,14 +325,15 @@ def main() -> None:
                         boundary_hold = True
             last_raw_act = out.action
 
-            # 2D Pixel Hysteresis Deadband (35 px / 65 px) for CenterTool
+            # Percentage-based elliptical hysteresis deadband (25% inner / 60% outer of center-to-edge)
             err_px = float(np.hypot(tip_px[0] - w * 0.5, tip_px[1] - h * 0.5))
+            r_frac = center_radial_frac(tip_px, w, h)
             if out.action == "CenterTool":
                 if center_deadband_holding:
-                    if err_px > OUTER_DEADBAND_PX:
+                    if r_frac > OUTER_DEADBAND_FRAC:
                         center_deadband_holding = False
                 else:
-                    if err_px < INNER_DEADBAND_PX:
+                    if r_frac <= INNER_DEADBAND_FRAC:
                         center_deadband_holding = True
             else:
                 center_deadband_holding = False
@@ -376,7 +386,9 @@ def main() -> None:
                     cv2.polylines(hud, [pts], True, (0, 220, 120), 2)
                     cv2.putText(hud, org["name"], tuple(pts[0, 0]), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 140), 1)
                 cv2.circle(hud, (int(tip_px[0]), int(tip_px[1])), 6, (255, 80, 0), -1)
-                cv2.circle(hud, (int(w * 0.5), int(h * 0.5)), int(INNER_DEADBAND_PX), (180, 180, 180), 1)
+                cx_i, cy_i = int(w * 0.5), int(h * 0.5)
+                cv2.ellipse(hud, (cx_i, cy_i), (int(w * 0.5 * INNER_DEADBAND_FRAC), int(h * 0.5 * INNER_DEADBAND_FRAC)), 0, 0, 360, (120, 220, 120), 1)
+                cv2.ellipse(hud, (cx_i, cy_i), (int(w * 0.5 * OUTER_DEADBAND_FRAC), int(h * 0.5 * OUTER_DEADBAND_FRAC)), 0, 0, 360, (180, 180, 180), 1)
                 cv2.putText(
                     hud,
                     f"{effective_act} | {out.status_tag} | RCM:{rcm_mm:.2f}mm | Err:{err_px:.0f}px",

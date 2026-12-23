@@ -26,10 +26,11 @@ from framework.components.anatomy_segmentation.segmentation import SegmentationS
 from framework.pipeline import NeuroSymSurgicalPipeline
 from run_live_liver_framework import (
     CONTROL_DT,
-    INNER_DEADBAND_PX,
-    OUTER_DEADBAND_PX,
+    INNER_DEADBAND_FRAC,
+    OUTER_DEADBAND_FRAC,
     UDP_PORT_R1,
     UDP_PORT_R2,
+    center_radial_frac,
     compute_rcm_error_mm,
     rasterize_gt_organs,
     rpc,
@@ -40,6 +41,12 @@ LIVER_SERVER_SCRIPT = (
     "/workspace/i4h-workflows/workflows/robotic_surgery/scripts/simulation/scripts/"
     "environments/state_machine/robot_control_antigravity/psm/psm_liver_retraction_server.py"
 )
+
+VALID_OVERRIDES = ("auto", "centertool", "hold", "zoom", "saferetreat")
+ZOOM_STEP_DIST_M = 0.015
+ZOOM_PULSE_DURATION_S = 15.0
+ZOOM_IN_VEL_M_S = 0.05
+MAX_INSERTION_Q2_M = 0.205
 
 KEY_DELTAS: Dict[str, List[float]] = {
     "w": [0.0, 0.015, 0.0],
@@ -55,7 +62,7 @@ class SimAnatomyManager:
     """Starts/stops psm_liver_retraction_server.py and runs NeuroSymSurgicalPipeline in-process."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._boot_thread: Optional[threading.Thread] = None
         self._proc: Optional[subprocess.Popen] = None
         self._log_fh = None
@@ -69,7 +76,10 @@ class SimAnatomyManager:
 
         self.pipeline: Optional[NeuroSymSurgicalPipeline] = None
         self.rcm_point_base = np.zeros(3, dtype=float)
-        self.center_deadband_holding = False
+        self.center_deadband_holding = True
+        self._manual_override: str = "auto"
+        self._zoom_until_s: float = 0.0
+        self._zoom_target_q2: Optional[float] = None
         self._last_step_t = 0.0
         self._fps = 0.0
         self._last_fps_t = time.monotonic()
@@ -181,7 +191,7 @@ class SimAnatomyManager:
 
             with self._lock:
                 self.pipeline = pipe
-                self.center_deadband_holding = False
+                self.center_deadband_holding = True
                 self.connected = True
                 self.booting = False
                 self.status_message = "SIMULATED ANATOMY READY"
@@ -237,24 +247,75 @@ class SimAnatomyManager:
         )
 
         err_px = float(np.hypot(tip_px[0] - w * 0.5, tip_px[1] - h * 0.5))
-        if out.action == "CenterTool":
-            if self.center_deadband_holding and err_px > OUTER_DEADBAND_PX:
-                self.center_deadband_holding = False
-            elif (not self.center_deadband_holding) and err_px < INNER_DEADBAND_PX:
-                self.center_deadband_holding = True
-        else:
+        r_frac = center_radial_frac(tip_px, w, h)
+        override = self.get_manual_override()
+        cmd_twist = tuple(float(v) for v in out.cmd_twist_6d)
+
+        if override == "hold":
             self.center_deadband_holding = False
+            effective_act = "Hold [OVR]"
+            cmd_twist = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        elif override == "centertool":
+            tx = (tip_px[0] - w * 0.5) / max(pipe.shield.fx, 1.0)
+            ty = (tip_px[1] - h * 0.5) / max(pipe.shield.fy, 1.0)
+            tz = max(tool_depth, 0.04)
+            vx, vy, vz = pipe.shield._clip_vel(
+                pipe.shield.ibvs_gain * tx * tz,
+                pipe.shield.ibvs_gain * ty * tz,
+                0.0,
+            )
+            scale = max(float(out.twist_scale), 0.25)
+            if self.center_deadband_holding and r_frac > OUTER_DEADBAND_FRAC:
+                self.center_deadband_holding = False
+            elif (not self.center_deadband_holding) and r_frac <= INNER_DEADBAND_FRAC:
+                self.center_deadband_holding = True
+            if self.center_deadband_holding:
+                effective_act = "Hold [OVR]"
+                cmd_twist = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+            else:
+                effective_act = "CenterTool [OVR]"
+                cmd_twist = (vx * scale, vy * scale, vz * scale, 0.0, 0.0, 0.0)
+        elif override == "zoom":
+            self.center_deadband_holding = False
+            with self._lock:
+                if self._zoom_target_q2 is None:
+                    self._zoom_target_q2 = min(float(q_meas[2]) + ZOOM_STEP_DIST_M, MAX_INSERTION_Q2_M)
+                target_q2 = self._zoom_target_q2
+            rem = target_q2 - float(q_meas[2])
+            if rem <= 0.0005:
+                with self._lock:
+                    self._manual_override = "hold"
+                    self._zoom_until_s = 0.0
+                    self._zoom_target_q2 = None
+                effective_act = "Hold [OVR]"
+                cmd_twist = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+            else:
+                vz = min(ZOOM_IN_VEL_M_S, rem / max(CONTROL_DT, 1e-3))
+                effective_act = f"ZoomIn [OVR {rem*100:.1f}cm]"
+                cmd_twist = (0.0, 0.0, vz, 0.0, 0.0, 0.0)
+        elif override == "saferetreat":
+            self.center_deadband_holding = False
+            effective_act = "SafeRetreat [OVR]"
+            cmd_twist = (0.0, 0.0, -pipe.shield.retreat_vel_m_s, 0.0, 0.0, 0.0)
+        else:
+            if out.action == "CenterTool":
+                if self.center_deadband_holding and r_frac > OUTER_DEADBAND_FRAC:
+                    self.center_deadband_holding = False
+                elif (not self.center_deadband_holding) and r_frac <= INNER_DEADBAND_FRAC:
+                    self.center_deadband_holding = True
+            else:
+                self.center_deadband_holding = False
 
-        at_retract_limit = (out.action == "PullBack" and float(q_meas[2]) <= 0.059)
-        effective_act = "Hold" if (out.action == "Hold" or self.center_deadband_holding or at_retract_limit) else out.action
+            at_retract_limit = (out.action == "PullBack" and float(q_meas[2]) <= 0.059)
+            effective_act = "Hold" if (out.action == "Hold" or self.center_deadband_holding or at_retract_limit) else out.action
 
-        if effective_act == "Hold":
+        if effective_act.startswith("Hold"):
             rpc(self._sock, {"command": "STOP"}, port=UDP_PORT_R2)
         else:
-            q_next = twist_to_rcm_joint_step(out.cmd_twist_6d, r_cam, j_arm, q_meas, CONTROL_DT)
+            q_next = twist_to_rcm_joint_step(cmd_twist, r_cam, j_arm, q_meas, CONTROL_DT)
             rpc(self._sock, {"command": "STEP_JOINTS", "joint_positions": q_next.tolist(), "dt": CONTROL_DT}, port=UDP_PORT_R2)
 
-        if out.action == "SafeRetreat" or out.oar_alert_tier == "CRITICAL":
+        if override == "saferetreat" or out.action == "SafeRetreat" or out.oar_alert_tier == "CRITICAL":
             rpc(self._sock, {"command": "STOP"}, port=UDP_PORT_R1)
 
         min_d_mm = None
@@ -269,7 +330,9 @@ class SimAnatomyManager:
                 cv2.polylines(hud, [pts], True, (0, 220, 120), 2)
                 cv2.putText(hud, org["name"], tuple(pts[0, 0]), cv2.FONT_HERSHEY_SIMPLEX, 0.44, (0, 255, 140), 1)
         cv2.circle(hud, (int(tip_px[0]), int(tip_px[1])), 6, (255, 80, 0), -1)
-        cv2.circle(hud, (int(w * 0.5), int(h * 0.5)), int(INNER_DEADBAND_PX), (180, 180, 180), 1)
+        cx_i, cy_i = int(w * 0.5), int(h * 0.5)
+        cv2.ellipse(hud, (cx_i, cy_i), (int(w * 0.5 * INNER_DEADBAND_FRAC), int(h * 0.5 * INNER_DEADBAND_FRAC)), 0, 0, 360, (120, 220, 120), 1)
+        cv2.ellipse(hud, (cx_i, cy_i), (int(w * 0.5 * OUTER_DEADBAND_FRAC), int(h * 0.5 * OUTER_DEADBAND_FRAC)), 0, 0, 360, (180, 180, 180), 1)
         cv2.putText(
             hud,
             f"SimAnatomy | {effective_act} (Raw:{out.action}) | RCM:{rcm_mm:.2f}mm | Err:{err_px:.0f}px",
@@ -288,6 +351,16 @@ class SimAnatomyManager:
             (255, 255, 255),
             1,
         )
+        if override != "auto":
+            cv2.putText(
+                hud,
+                f"MANUAL OVERRIDE: {override.upper()}",
+                (10, 70),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.55,
+                (0, 165, 255),
+                2,
+            )
         ret, buf = cv2.imencode(".jpg", hud)
         if ret:
             self.latest_jpeg_bytes = buf.tobytes()
@@ -331,6 +404,24 @@ class SimAnatomyManager:
             return {"status": "ok", "key": k, "r1": r1, "r2": r2}
         return {"status": "ignored", "key": k}
 
+    def set_manual_override(self, mode: str) -> dict:
+        m = str(mode).strip().lower()
+        if m not in VALID_OVERRIDES:
+            return {"status": "error", "message": f"Invalid override: {mode}"}
+        with self._lock:
+            self._manual_override = m
+            self._zoom_until_s = (time.monotonic() + ZOOM_PULSE_DURATION_S) if m == "zoom" else 0.0
+            self._zoom_target_q2 = None
+        return {"status": "ok", "manual_override": m}
+
+    def get_manual_override(self) -> str:
+        with self._lock:
+            if self._manual_override == "zoom" and time.monotonic() >= self._zoom_until_s:
+                self._manual_override = "hold"
+                self._zoom_until_s = 0.0
+                self._zoom_target_q2 = None
+            return self._manual_override
+
     def get_status(self) -> dict:
         return {
             "booting": self.booting,
@@ -340,6 +431,7 @@ class SimAnatomyManager:
             "frames_processed": self.frames_processed,
             "action": self.latest_action,
             "raw_action": self.latest_raw_action,
+            "manual_override": self.get_manual_override(),
             "rcm_mm": self.latest_rcm_mm,
             "organs": self.latest_organs,
             "rules": self.latest_rules,
@@ -354,6 +446,9 @@ class SimAnatomyManager:
             self.booting = False
             self.connected = False
             self.status_message = "SIMULATED ANATOMY STOPPED"
+            self._manual_override = "auto"
+            self._zoom_until_s = 0.0
+            self._zoom_target_q2 = None
             pipe = self.pipeline
             self.pipeline = None
             proc = self._proc
@@ -386,7 +481,15 @@ class SimAnatomyManager:
                 pass
         if stop_docker_server:
             subprocess.run(
-                ["docker", "exec", ISAAC_CONTAINER, "pkill", "-9", "-f", "psm_liver_retraction_server.py"],
+                [
+                    "docker",
+                    "exec",
+                    ISAAC_CONTAINER,
+                    "pkill",
+                    "-9",
+                    "-f",
+                    "psm_liver_retraction_server.py|omni.telemetry.transmitter",
+                ],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 check=False,

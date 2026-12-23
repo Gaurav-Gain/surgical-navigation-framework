@@ -32,6 +32,11 @@ DEFAULT_CAL_JSON = os.environ.get(
     "SURGICAL_NAV_CALIBRATION",
     _REPO_CAL_JSON if os.path.isfile(_REPO_CAL_JSON) else _FALLBACK_CAL_JSON,
 )
+VALID_OVERRIDES = ("auto", "centertool", "hold", "zoom", "saferetreat")
+ZOOM_PULSE_DURATION_S = 1.0
+ZOOM_IN_VEL_M_S = 0.025
+INNER_DEADBAND_FRAC = 0.25
+OUTER_DEADBAND_FRAC = 0.60
 
 
 class FrameworkDashboardRunner:
@@ -39,7 +44,7 @@ class FrameworkDashboardRunner:
 
     def __init__(self, device: str = "cuda") -> None:
         self.device = device
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self.loading = False
         self.loaded = False
         self.last_error = ""
@@ -56,6 +61,9 @@ class FrameworkDashboardRunner:
         self.latest_min_margin_px = 0.0
         self.latest_rules: list[str] = []
         self.latest_protected: list[str] = []
+        self._manual_override: str = "auto"
+        self._zoom_until_s: float = 0.0
+        self.center_deadband_holding: bool = True
         self._fps = 0.0
         self._last_t = time.monotonic()
 
@@ -199,9 +207,62 @@ class FrameworkDashboardRunner:
             cv2.circle(hud, (int(tip_x), int(tip_y)), 6, (255, 80, 0), -1)
             cv2.putText(hud, f"{tool_cls} ({tool_conf:.2f})", (int(tip_x) + 8, int(tip_y) - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 220, 0), 1)
 
+        tip_depth = float(
+            self.pipeline.depth_maint.query_anchor_depth(depth_map, "Tool", "active", tip_x, tip_y).z_m
+        )
+        override = self.get_manual_override()
+        effective_act = out.action
+        effective_status = out.status_tag
+        effective_twist = tuple(float(v) for v in out.cmd_twist_6d)
+
+        if override == "hold":
+            effective_act = "Hold [OVR]"
+            effective_status = "MANUAL_OVERRIDE"
+            effective_twist = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        elif override == "centertool":
+            tx = (tip_x - w * 0.5) / max(self.pipeline.shield.fx, 1.0)
+            ty = (tip_y - h * 0.5) / max(self.pipeline.shield.fy, 1.0)
+            tz = max(tip_depth, 0.04)
+            vx, vy, vz = self.pipeline.shield._clip_vel(
+                self.pipeline.shield.ibvs_gain * tx * tz,
+                self.pipeline.shield.ibvs_gain * ty * tz,
+                0.0,
+            )
+            scale = max(float(out.twist_scale), 0.25)
+            effective_act = "CenterTool [OVR]"
+            effective_status = "MANUAL_OVERRIDE"
+            effective_twist = (vx * scale, vy * scale, vz * scale, 0.0, 0.0, 0.0)
+        elif override == "zoom":
+            scale = max(float(out.twist_scale), 0.25)
+            effective_act = "ZoomIn [OVR]"
+            effective_status = "MANUAL_OVERRIDE"
+            effective_twist = (0.0, 0.0, ZOOM_IN_VEL_M_S * scale, 0.0, 0.0, 0.0)
+        elif override == "saferetreat":
+            effective_act = "SafeRetreat [OVR]"
+            effective_status = "MANUAL_OVERRIDE"
+            effective_twist = (0.0, 0.0, -self.pipeline.shield.retreat_vel_m_s, 0.0, 0.0, 0.0)
+
+        if tool_detected and effective_act in ("CenterTool", "CenterTool [OVR]"):
+            dx_f = (tip_x - w * 0.5) / max(w * 0.5, 1.0)
+            dy_f = (tip_y - h * 0.5) / max(h * 0.5, 1.0)
+            r_frac = float(np.hypot(dx_f, dy_f))
+            if self.center_deadband_holding and r_frac > OUTER_DEADBAND_FRAC:
+                self.center_deadband_holding = False
+            elif (not self.center_deadband_holding) and r_frac <= INNER_DEADBAND_FRAC:
+                self.center_deadband_holding = True
+            if self.center_deadband_holding:
+                effective_act = "Hold [OVR]" if override == "centertool" else "Hold"
+                effective_twist = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        elif effective_act not in ("CenterTool", "CenterTool [OVR]"):
+            self.center_deadband_holding = False
+
+        cx_i, cy_i = int(w * 0.5), int(h * 0.5)
+        cv2.ellipse(hud, (cx_i, cy_i), (int(w * 0.5 * INNER_DEADBAND_FRAC), int(h * 0.5 * INNER_DEADBAND_FRAC)), 0, 0, 360, (120, 220, 120), 1)
+        cv2.ellipse(hud, (cx_i, cy_i), (int(w * 0.5 * OUTER_DEADBAND_FRAC), int(h * 0.5 * OUTER_DEADBAND_FRAC)), 0, 0, 360, (180, 180, 180), 1)
+
         cv2.putText(
             hud,
-            f"[FRAMEWORK] {out.action} | {out.status_tag} | VQ:{out.view_quality_state} | FPS:{self._fps:.1f}",
+            f"[FRAMEWORK] {effective_act} | {effective_status} | VQ:{out.view_quality_state} | FPS:{self._fps:.1f}",
             (10, 22),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.48,
@@ -217,11 +278,18 @@ class FrameworkDashboardRunner:
             (255, 255, 255),
             1,
         )
+        if override != "auto":
+            cv2.putText(
+                hud,
+                f"MANUAL OVERRIDE: {override.upper()}",
+                (10, 68),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.55,
+                (0, 165, 255),
+                2,
+            )
 
         # Send governed UDP command + telemetry packet
-        tip_depth = float(
-            self.pipeline.depth_maint.query_anchor_depth(depth_map, "Tool", "active", tip_x, tip_y).z_m
-        )
         if udp_sock is not None:
             payload = {
                 "governed": True,
@@ -232,9 +300,9 @@ class FrameworkDashboardRunner:
                 "tool_class": tool_cls,
                 "seg_confidence": round(tool_conf, 4),
                 "depth_m": round(tip_depth, 4),
-                "action": out.action,
-                "status_tag": out.status_tag,
-                "cmd_twist_6d": [round(float(v), 5) for v in out.cmd_twist_6d],
+                "action": effective_act,
+                "status_tag": effective_status,
+                "cmd_twist_6d": [round(float(v), 5) for v in effective_twist],
                 "twist_scale": round(float(out.twist_scale), 4),
                 "oar_alert_tier": out.oar_alert_tier,
                 "active_rule_ids": out.active_rule_ids,
@@ -253,7 +321,7 @@ class FrameworkDashboardRunner:
                 udp_sock.sendto(json.dumps(payload).encode("utf-8"), (udp_host, target_udp_port))
             except Exception:
                 pass
-            if out.oar_alert_tier == "CRITICAL" or out.action == "SafeRetreat":
+            if out.oar_alert_tier == "CRITICAL" or out.action == "SafeRetreat" or override == "saferetreat":
                 if io_manager is not None:
                     try:
                         io_manager.send_control_signal(b"STOP_ROBOT", 5006)
@@ -261,8 +329,8 @@ class FrameworkDashboardRunner:
                         pass
 
         self.frames_processed += 1
-        self.latest_action = out.action
-        self.latest_status_tag = out.status_tag
+        self.latest_action = effective_act
+        self.latest_status_tag = effective_status
         self.latest_vq_state = out.view_quality_state
         self.latest_alert_tier = out.oar_alert_tier
         self.latest_rcm_mm = out.predicted_rcm_mm
@@ -271,21 +339,37 @@ class FrameworkDashboardRunner:
         self.latest_protected = list(out.protected_organs)
 
         z_status = "red" if out.oar_alert_tier == "CRITICAL" else ("orange" if out.oar_alert_tier == "ADVISORY" else "safe")
-        v_state = "chasing" if out.action not in ("Hold",) else "resting"
+        v_state = "chasing" if not effective_act.startswith("Hold") else "resting"
         telem = {
             "detected": tool_detected or bool(out.protected_organs),
-            "is_chasing": (out.action != "Hold"),
+            "is_chasing": (not effective_act.startswith("Hold")),
             "visual_state": v_state,
             "collision_alert": (out.oar_alert_tier == "CRITICAL"),
             "zone_status": z_status,
             "robot_log": (
-                f"[FRAMEWORK F{self.frames_processed:04d}] Act={out.action} "
-                f"Status={out.status_tag} VQ={out.view_quality_state} Rules={out.active_rule_ids}"
+                f"[FRAMEWORK F{self.frames_processed:04d}] Act={effective_act} "
+                f"Status={effective_status} VQ={out.view_quality_state} Rules={out.active_rule_ids}"
             ),
             "fps": round(self._fps, 1),
             "seg_confidence": round(tool_conf, 4),
         }
         return hud, telem, self.get_status()
+
+    def set_manual_override(self, mode: str) -> dict:
+        m = str(mode).strip().lower()
+        if m not in VALID_OVERRIDES:
+            return {"status": "error", "message": f"Invalid override: {mode}"}
+        with self._lock:
+            self._manual_override = m
+            self._zoom_until_s = (time.monotonic() + ZOOM_PULSE_DURATION_S) if m == "zoom" else 0.0
+        return {"status": "ok", "manual_override": m}
+
+    def get_manual_override(self) -> str:
+        with self._lock:
+            if self._manual_override == "zoom" and time.monotonic() >= self._zoom_until_s:
+                self._manual_override = "hold"
+                self._zoom_until_s = 0.0
+            return self._manual_override
 
     def get_status(self) -> dict:
         return {
@@ -295,6 +379,7 @@ class FrameworkDashboardRunner:
             "frames_processed": self.frames_processed,
             "action": self.latest_action,
             "status_tag": self.latest_status_tag,
+            "manual_override": self.get_manual_override(),
             "view_quality_state": self.latest_vq_state,
             "alert_tier": self.latest_alert_tier,
             "rcm_mm": self.latest_rcm_mm,

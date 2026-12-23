@@ -12,6 +12,9 @@
 | `eval_comprehensive_ablation_and_trajectories.py` | `48`-config E2E stack ablation + `14,862` `BAPES` steps (`0.236 mm` max RCM) $\to$ `comprehensive_ablation/` |
 | `isaac_sim_replay/` (`eval_isaac_*_physx.py`, `record_dual_psm_4videos.py`) | Live 60 Hz PhysX RCM & 4 dedicated RTX MP4 demos (`15.81 cm` working dist., `0.81 mm` dVRK mean RCM, `50.11 ms` halt) $\to$ `isaac_sim_physx_replay/` |
 | `generate_ijcai_final_plots_and_filmstrips.py` | Regenerates `T24` Pareto/alpha plots + `T16` filmstrip (`ijcai_t16_qualitative_audit_filmstrip.png`) $\to$ `plots/` |
+| `eval_organ_anchors_ablation.py` & `eval_qseg_border_containment.py` | Dual-dataset `OrganAnchor` per-organ ablation (`0/68` & `0/1,199` protected drops) + `q_seg` true-border containment (`96.8%–98.7%` CholecSeg8k, `91.8%` protected OOD m2caiSeg) $\to$ `organ_anchors_ablation/` |
+| `eval_view_quality_smoke_ablation.py`, `eval_vq_crc_cholectrack20.py`, `calibrate_joint_crc_lambda.py` | Leak-free 3-split smoke ablation (Option 1 wins `64.67%` SMOKE / `83.67%` CLEAR), 5-category `VQ+CRC` eval (`70.0%` SMOKE abst at `lambda=0.35`), & joint 4-dataset CRC calibration $\to$ `view_quality_smoke_ablation/`, `vq_crc_cholectrack20/`, `calibration/joint_crc_lambda/` |
+| `test_vision_v3_integration.py` | Full `vision_v3.py` integration test (`28/28` PASS across Legacy, Framework Mode, and Simulated Anatomy) $\to$ `dashboard_v3_integration_test/` |
 
 ---
 
@@ -35,8 +38,9 @@
 
 ---
 
-## 4. Current Status & Optional Post-Freeze Items
-- **All Core Engineering, Benchmarks, Live PhysX Demos & Paper Draft: COMPLETE ✅**
+## 4. Current Status, Public GitHub Release & Optional Items
+- **All Core Engineering, Unified Dashboard (`vision_v3.py`), Live PhysX Demos & Paper Draft: COMPLETE ✅** (`38/38` framework unit tests PASS, `28/28` `vision_v3.py` integration checks PASS).
+- **Public GitHub Repository:** https://github.com/Gaurav-Gain/surgical-navigation-framework (with fine-tuned Mask2Former B3 + YOLOv8 checkpoints released at `v1.0.0-weights`).
 - **Optional Post-Freeze Items:**
   1. Surgeon sign-off on `/additional_storage/storage2/gaurav/ijcai2027_results/clinical_kg_verification/surgeon_signoff_risk_matrix_1page.md`.
   2. Physical Niryo Ned2 cobot execution (`T25`, `ned2_tracking_deploy.py --rcm`).

@@ -12,6 +12,7 @@
 | `niryo_server.py` / `niryo_auto_server.py` | Dual Niryo Ned2 PhysX server (`10 cm` surgical/endoscope rods, Lula Positional IK, numerical 6×6 Jacobian, UDP `5012`/`5013` RPC, UDP `5014`/`5015` 30 Hz RTX JPEG). |
 | `niryo_imitation.py` / `niryo_ibvs.py` | Dual Ned2 R1 1:1 imitation (`5010`/`5006` $\to$ `5012`) and R2 IBVS+RCM (`5005`/`5007` $\to$ `5013`, `5008` telemetry, `< 4 cm` `STOP_ROBOT` `T03`). |
 | `psm_server.py` | Dual dVRK PSM PhysX server (`5 cm` blue rod on `Robot_1`, tip-mounted RTX endoscope on `Robot_2`, `DifferentialIKController` + PhysX `get_jacobians()`). |
+| `psm_liver_retraction_server.py` | (`isaac-sim-latest`) 2-Arm Interactive Liver Retraction server with deformed abdominal organs (`Liver`, `Gallbladder`, `Fat`), keyboard Arm 0 control (`W/S/A/D/Q/E`), `GET_GT_SCENE`, `GET_IBVS_STATE`, and UDP `5014`/`5015` streaming. |
 | `psm_imitation.py` / `psm_ibvs.py` | Dual dVRK PSM R1 1:1 imitation and R2 IBVS+RCM (`T02` `CHASING`/`HALTED` + `T03` `STOP_ROBOT` in `50.11 ms`). |
 
 **Mounted USD/URDF Assets:** `/home/gaurav/docker/isaac-sim/documents` $\to$ `/root/Documents` (`niryo_ned2.usd`, `niryo_ned2.yaml`, `niryo_ned2.urdf`).
@@ -28,7 +29,7 @@
 | `eval_isaac_psm_physx.py` & `ablate_isaac_psm_rcm.py` | Runs **Part A** (unmodified `psm_ibvs.py`: `0.1927 mm` max RCM, `50.11 ms` `STOP_ROBOT`) and **Part B** (closed-loop `NeuroSym` shield + 6-config half-rod `2.5 cm` RCM ablation; winner **`A3_Pivot_Drift_AdaptVel`**: **`0.81 mm` mean / `2.08 mm` max RCM**, `0.0%` viol @ 40 steps). |
 | `eval_isaac_ned2_physx.py` & `ablate_isaac_ned2_rcm.py` | Runs Dual Ned2 Part A + Part B (6-config half-rod `5.0 cm` RCM ablation; winner **`A0_OpenLoop_Lam008`**: `2.81 mm` mean / `3.77 mm` max RCM, `150.3 ms` `STOP_ROBOT`). |
 | `record_dual_psm_demo.py` | Single combined 5-scenario live RTX MP4 demo (`FX=FY=549.75 px` matching USD camera, `ConformalSafetyShield(fx=FX, fy=FY)`, `dual_psm_live_demo.mp4`). |
-| `record_dual_psm_4videos.py` | Records **4 dedicated longer MP4 videos** at `15.81 cm` working distance (`1,489` Endoscope + `1,489` Overview frames): `video1_center_tool.mp4` (`120` `CenterTool`), `video2_multiorgan_reframe.mp4` (`64` `MultiOrganReframe`), `video3_pullback.mp4` (`11` `PullBack`), `video4_hold_and_saferetreat.mp4` (`81` `Hold` + surgeon recovery + `70` `SafeRetreat` + `PSM1 STOP`). |
+| `test_liver_retraction_5modes.py` | Extensive 5-mode verification against `psm_liver_retraction_server.py` in `isaac-sim-latest` (`CenterTool`, `MultiOrganReframe`, `PullBack` `q2: 11.0→6.47 cm`, `SafeRetreat` + Arm 0 `STOP`, `Hold` on smoke + recovery; **`0.000–0.001 mm` max RCM**). |
 
 ---
 

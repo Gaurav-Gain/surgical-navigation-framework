@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Robot Surgical Navigation Dashboard</title>
+    <style>
+        :root {
+            --bg-body: #0b0f17;
+            --bg-card: #141a26;
+            --bg-header: #101622;
+            --border-subtle: #243044;
+            --text-main: #e6edf7;
+            --text-muted: #8b9bb4;
+            --accent-blue: #3b82f6;
+            --accent-green: #22c55e;
+            --accent-orange: #f59e0b;
+            --accent-red: #ef4444;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+        body { background: var(--bg-body); color: var(--text-main); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+        header {
+            background: var(--bg-header); border-bottom: 1px solid var(--border-subtle);
+            padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+        }
+        .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+        .badge { background: #1e293b; color: #38bdf8; border: 1px solid #334155; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+        .controls-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        select, input[type="text"] {
+            background: #1a2233; color: var(--text-main); border: 1px solid var(--border-subtle);
+            border-radius: 6px; padding: 5px 9px; font-size: 12px;
+        }
+        .pill {
+            display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+            border-radius: 999px; background: #161e2e; border: 1px solid var(--border-subtle); font-size: 12px;
+        }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: #475569; }
+        .dot.live { background: var(--accent-green); box-shadow: 0 0 8px var(--accent-green); }
+        main { flex: 1; display: grid; grid-template-columns: 1fr 340px; gap: 14px; padding: 14px; min-height: 0; }
+        .viewer-card {
+            background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 10px;
+            display: flex; flex-direction: column; overflow: hidden; min-height: 0;
+        }
+        .viewer-header {
+            padding: 10px 14px; border-bottom: 1px solid var(--border-subtle);
+            display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600;
+        }
+        .video-wrap {
+            flex: 1; background: #05070b; display: flex; align-items: center; justify-content: center;
+            position: relative; min-height: 0; overflow: hidden;
+        }
+        #main-video { max-width: 100%; max-height: 100%; object-fit: contain; cursor: crosshair; user-select: none; }
+        #collision-banner {
+            display: none; padding: 8px; text-align: center; font-weight: 700; font-size: 13px;
+            background: var(--accent-red); color: white;
+        }
+        .video-toolbar {
+            display: none; padding: 8px 14px; border-top: 1px solid var(--border-subtle);
+            background: #101622; align-items: center; gap: 8px; font-size: 12px;
+        }
+        .sidebar {
+            background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 10px;
+            padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
+        }
+        .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); font-weight: 700; }
+        .toggle-row {
+            display: flex; align-items: center; justify-content: space-between;
+            background: #101622; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px 10px; font-size: 12.5px;
+        }
+        .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .field label { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 3px; }
+        .field input { width: 100%; }
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        button {
+            border: 1px solid var(--border-subtle); border-radius: 7px; padding: 8px 10px;
+            background: #1c2638; color: var(--text-main); cursor: pointer; font-size: 12px; font-weight: 600;
+        }
+        button:hover { filter: brightness(1.12); }
+        .btn-green { background: #15803d; border-color: #16a34a; }
+        .btn-blue { background: #1d4ed8; border-color: #2563eb; }
+        .btn-amber { background: #b45309; border-color: #d97706; }
+        .btn-red { background: #b91c1c; border-color: #dc2626; width: 100%; font-size: 13px; padding: 10px; }
+        .status-box {
+            background: #0d121c; border: 1px solid var(--border-subtle); border-radius: 8px;
+            padding: 8px 10px; font-size: 12px; color: #93c5fd;
+        }
+        .log-box {
+            flex: 1; min-height: 130px; background: #070a10; border: 1px solid var(--border-subtle);
+            border-radius: 8px; padding: 8px; font-family: monospace; font-size: 11px;
+            overflow-y: auto; color: #cbd5e1; white-space: pre-wrap;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="brand">
+            <span>Real-Robot Navigation</span>
+            <span class="badge" id="hdr-robot-badge">Single View · Hardware</span>
+        </div>
+        <div class="controls-bar">
+            <label style="font-size:12px; color:var(--text-muted);">Source</label>
+            <select id="sel-source" onchange="updateSource()">
+                <option value="camera">USB / Endoscope Camera</option>
+                <option value="video">Pre-recorded Video (Dry Run)</option>
+            </select>
+            <select id="sel-cam-idx" onchange="updateSource()">
+                <option value="0">Cam 0</option>
+                <option value="1">Cam 1</option>
+                <option value="2">Cam 2</option>
+            </select>
+            <select id="sel-profile" onchange="updateSource()">
+                <option value="webcam">Webcam Profile</option>
+                <option value="laparoscope">Laparoscope Profile</option>
+            </select>
+            <label style="font-size:12px; color:var(--text-muted);">Override</label>
+            <select id="sel-override" onchange="setOverride(this.value)">
+                <option value="auto">Auto (Safety Shield)</option>
+                <option value="centertool">CenterTool</option>
+                <option value="hold">Hold</option>
+                <option value="zoom">Zoom In (Then Hold)</option>
+                <option value="saferetreat">SafeRetreat</option>
+            </select>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+            <div class="pill"><span class="dot" id="dot-cam"></span>Cam</div>
+            <div class="pill"><span class="dot" id="dot-robot"></span>Robot</div>
+            <div class="pill">RCM: <strong id="lbl-rcm">0.00 mm</strong></div>
+        </div>
+    </header>
+
+    <main>
+        <div class="viewer-card">
+            <div class="viewer-header">
+                <span>Live Robot Camera Tracking View (Click/Drag to Segment in Original Mode)</span>
+                <span id="lbl-pipeline-mode" style="color:#38bdf8;">Original (SAM2 + Depth)</span>
+            </div>
+            <div id="collision-banner">CRITICAL ALERT</div>
+            <div class="video-wrap">
+                <img id="main-video" src="/video_feed" alt="Real Robot Camera Feed">
+            </div>
+            <div class="video-toolbar" id="video-toolbar">
+                <input type="file" id="video-file" accept="video/*">
+                <button onclick="uploadVideo()">Load Video</button>
+                <button onclick="videoCtrl('play')">Play</button>
+                <button onclick="videoCtrl('pause')">Pause</button>
+                <button onclick="videoCtrl('replay')">Replay</button>
+            </div>
+        </div>
+
+        <aside class="sidebar">
+            <div class="section-title">Vision Pipeline</div>
+            <div class="toggle-row">
+                <span style="color:#4ade80; font-weight:600;">Use Neuro-Symbolic Framework</span>
+                <input type="checkbox" id="chk-framework" onchange="toggleFramework()">
+            </div>
+            <div class="toggle-row">
+                <span>Fine Dissection Lock</span>
+                <input type="checkbox" id="chk-fine-lock" onchange="toggleFramework()">
+            </div>
+            <div class="toggle-row">
+                <span>Auto-Detection (Original M2F)</span>
+                <input type="checkbox" id="chk-auto-detect" onchange="toggleAutoDetect(this.checked)">
+            </div>
+            <div class="toggle-row">
+                <span>3D Safety Zones</span>
+                <input type="checkbox" id="chk-zones" checked onchange="toggleZones(this.checked)">
+            </div>
+            <button onclick="clearTracking()">Clear Tracking Selection</button>
+
+            <div class="section-title" style="margin-top:4px;">Physical Robot Controller</div>
+            <div class="toggle-row">
+                <span>Robot Platform</span>
+                <select id="sel-robot-type" onchange="onRobotTypeChange()">
+                    <option value="niryo_ned2">Niryo Ned2 (ROS Docker)</option>
+                    <option value="syncro5">Addverb Syncro 5 (Python SDK)</option>
+                </select>
+            </div>
+            <div class="field-grid">
+                <div class="field">
+                    <label id="lbl-robot-ip">Ned2 IP</label>
+                    <input type="text" id="inp-ned2-ip" value="10.9.7.100">
+                </div>
+                <div class="field" id="wrap-pc-ip">
+                    <label>Host PC IP</label>
+                    <input type="text" id="inp-pc-ip" value="10.9.7.29">
+                </div>
+            </div>
+            <div class="toggle-row">
+                <span>Enforce RCM Trocar Constraint</span>
+                <input type="checkbox" id="chk-rcm" checked>
+            </div>
+            <div class="btn-grid">
+                <button class="btn-blue" onclick="launchRobot('check')">Check Link</button>
+                <button class="btn-amber" onclick="launchRobot('dry_run')">Dry Run</button>
+                <button class="btn-green" onclick="launchRobot('live')">▶ Start Live Robot</button>
+                <button onclick="stopRobot()">⏹ Stop Controller</button>
+            </div>
+            <button class="btn-red" onclick="emergencyStop()">⏹ EMERGENCY STOP (UDP 5007)</button>
+
+            <div class="status-box" id="robot-status-box">Idle</div>
+            <div class="section-title">Controller & Telemetry Logs</div>
+            <div class="log-box" id="log-box">Waiting for controller...</div>
+        </aside>
+    </main>
+
+    <script>
+        const img = document.getElementById('main-video');
+        let sx = 0, sy = 0;
+
+        img.addEventListener('mousedown', (e) => {
+            const r = img.getBoundingClientRect();
+            sx = (e.clientX - r.left) * (img.naturalWidth / r.width);
+            sy = (e.clientY - r.top) * (img.naturalHeight / r.height);
+        });
+        img.addEventListener('mouseup', (e) => {
+            const r = img.getBoundingClientRect();
+            const ex = (e.clientX - r.left) * (img.naturalWidth / r.width);
+            const ey = (e.clientY - r.top) * (img.naturalHeight / r.height);
+            const payload = (Math.hypot(ex - sx, ey - sy) > 10)
+                ? { type: 'box', bbox: [Math.min(sx, ex), Math.min(sy, ey), Math.max(sx, ex), Math.max(sy, ey)] }
+                : { type: 'point', x: ex, y: ey };
+            fetch('/click', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+        });
+
+        function updateSource() {
+            const src = document.getElementById('sel-source').value;
+            document.getElementById('video-toolbar').style.display = (src === 'video') ? 'flex' : 'none';
+            fetch('/set_source', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    source: src,
+                    camera_index: parseInt(document.getElementById('sel-cam-idx').value, 10),
+                    profile: document.getElementById('sel-profile').value
+                })
+            });
+        }
+
+        function uploadVideo() {
+            const inp = document.getElementById('video-file');
+            if (!inp.files.length) return;
+            const fd = new FormData();
+            fd.append('video', inp.files[0]);
+            fetch('/upload_video', { method: 'POST', body: fd });
+        }
+
+        function videoCtrl(action) {
+            fetch('/video_control', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ action }) });
+        }
+
+        function toggleFramework() {
+            const fw = document.getElementById('chk-framework').checked;
+            const fl = document.getElementById('chk-fine-lock').checked;
+            document.getElementById('lbl-pipeline-mode').innerText = fw ? 'New Framework (B3 + DARES + YOLO)' : 'Original (SAM2 + Depth)';
+            fetch('/toggle_framework', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ use_framework: fw, fine_dissection_lock: fl }) });
+        }
+
+        function toggleAutoDetect(v) {
+            fetch('/toggle_auto_detect', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ auto_detect: v }) });
+        }
+
+        function toggleZones(v) {
+            fetch('/toggle_zones', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ show_zones: v }) });
+        }
+
+        function clearTracking() {
+            fetch('/clear', { method: 'POST' });
+        }
+
+        function setOverride(mode) {
+            fetch('/set_manual_override', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ mode }) });
+        }
+
+        function onRobotTypeChange() {
+            const rt = document.getElementById('sel-robot-type').value;
+            const isSyncro = (rt === 'syncro5');
+            document.getElementById('lbl-robot-ip').innerText = isSyncro ? 'Syncro 5 IP' : 'Ned2 IP';
+            document.getElementById('wrap-pc-ip').style.display = isSyncro ? 'none' : 'block';
+            if (isSyncro && document.getElementById('inp-ned2-ip').value === '10.9.7.100') {
+                document.getElementById('inp-ned2-ip').value = '192.168.0.12';
+            } else if (!isSyncro && document.getElementById('inp-ned2-ip').value === '192.168.0.12') {
+                document.getElementById('inp-ned2-ip').value = '10.9.7.100';
+            }
+        }
+
+        function launchRobot(mode) {
+            const rt = document.getElementById('sel-robot-type').value;
+            fetch('/robot/launch', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    mode,
+                    robot_type: rt,
+                    robot_ip: document.getElementById('inp-ned2-ip').value,
+                    pc_ip: document.getElementById('inp-pc-ip').value,
+                    use_rcm: document.getElementById('chk-rcm').checked
+                })
+            }).then(() => refreshStatus());
+        }
+
+        function stopRobot() {
+            fetch('/robot/stop', { method: 'POST' }).then(() => refreshStatus());
+        }
+
+        function emergencyStop() {
+            fetch('/robot/signal', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ command: 'STOP_ROBOT' }) });
+            stopRobot();
+        }
+
+        function refreshStatus() {
+            fetch('/status').then(r => r.json()).then(d => {
+                document.getElementById('dot-cam').classList.toggle('live', !!d.health.camera_live);
+                document.getElementById('dot-robot').classList.toggle('live', d.robot.status === 'running' || !!d.health.robot_telem_live);
+                document.getElementById('lbl-rcm').innerText = (d.health.rcm_mm || 0).toFixed(2) + ' mm';
+                document.getElementById('sel-override').value = d.manual_override || 'auto';
+                document.getElementById('robot-status-box').innerText = `${d.robot.status.toUpperCase()}: ${d.robot.message}`;
+                if (d.robot.logs && d.robot.logs.length) {
+                    const box = document.getElementById('log-box');
+                    box.innerText = d.robot.logs.join('\n');
+                    box.scrollTop = box.scrollHeight;
+                }
+            }).catch(() => {});
+        }
+        refreshStatus();
+        setInterval(refreshStatus, 1000);
+    </script>
+</body>
+</html>

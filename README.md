@@ -32,7 +32,7 @@ RCM Governance Controller (< 1 mm trocar pivot error)
 Low-Level Robot Controllers (UDP / ROS)
   ├── Isaac Sim: dVRK PSM (1-arm, 2-arm, Liver Retraction) & Niryo Ned2
   ├── Gazebo / ROS Noetic: Niryo Ned2 (IBVS + Imitation)
-  └── Physical Cobot: Niryo Ned2 (URDF Jacobian IBVS-RCM, no MoveIt)
+  ├── Physical Cobots: Addverb Syncro 5 (`cobot_py` SDK) & Niryo Ned2 (ROS Noetic) via `vision_realrobot.py`
 ```
 
 ---
@@ -44,14 +44,15 @@ Low-Level Robot Controllers (UDP / ROS)
 | `framework/` | Core modular neuro-symbolic framework (`pipeline.py`, 16 components, evaluations, 37 unit tests) |
 | `calibration/calibration.json` | Split-conformal & pairwise relative-depth calibration parameters + CRC $\lambda$ |
 | `vision_v3.py` & `templates/index_v3.html` | Unified Flask web dashboard (Legacy SAM2, Neuro-Symbolic Framework Mode, Simulated Anatomy, Imitation, Dual-Arm) |
+| `vision_realrobot.py` & `templates/index_realrobot.html` | Dedicated single-view real-robot dashboard (port `5002`) for Addverb Syncro 5 & Niryo Ned2 |
 | `sim_orchestrator.py` | One-click Docker simulator & task controller orchestrator (Isaac Sim + Gazebo) |
 | `sim_anatomy_manager.py` & `framework_dashboard_runner.py` | In-process Live Liver Retraction & async B3+DARES+YOLO dashboard runners |
 | `run_live_liver_framework.py` | Standalone OpenCV HUD runner for 2-Arm Simulated Liver Retraction |
 | `models/` | Mask2Former training, Endoscapes fine-tuning, and checkpoint evaluation scripts |
-| `deployment_code/` | Physical Niryo Ned2 deployment controller (`ned2_tracking_deploy.py`), URDF assets, and verification tests |
+| `deployment_code/` | Physical robot controllers (`syncro5_tracking_deploy.py`, `ned2_tracking_deploy.py`), URDFs (`syncro5.urdf`, `ned2.urdf`), and verification tests |
 | `low_level_control/isaac_sim/` | Low-level dVRK PSM & Niryo Ned2 servers, IBVS, and imitation scripts for Isaac Sim |
 | `low_level_control/gazebo_ned2/` | Low-level ROS Noetic + MoveIt IBVS-RCM & imitation scripts for Gazebo Niryo Ned2 |
-| `docs/` | Simulation setup (`SIMULATION_SETUP.md`), weights/datasets (`WEIGHTS_AND_DATASETS.md`), and full architecture reference (`concept_base/`) |
+| `docs/` | [`REAL_ROBOT_DEPLOYMENT.md`](docs/REAL_ROBOT_DEPLOYMENT.md), [`SIMULATION_SETUP.md`](docs/SIMULATION_SETUP.md), [`WEIGHTS_AND_DATASETS.md`](docs/WEIGHTS_AND_DATASETS.md), and [`concept_base/`](docs/concept_base/) |
 
 ---
 
@@ -89,10 +90,16 @@ See [`docs/WEIGHTS_AND_DATASETS.md`](docs/WEIGHTS_AND_DATASETS.md) for exact pla
 python framework/tests/run_all_tests.py
 ```
 
-### 5. Launch the Unified Dashboard
+### 5. Launch the Dashboards
+- **Simulation / Unified Dashboard (port `5001`):**
 ```bash
 python vision_v3.py
 # Open http://127.0.0.1:5001 in your browser
+```
+- **Real-Robot Single-View Dashboard (port `5002` — Addverb Syncro 5 & Niryo Ned2):**
+```bash
+python vision_realrobot.py --port 5002
+# Open http://127.0.0.1:5002 in your browser (see docs/REAL_ROBOT_DEPLOYMENT.md)
 ```
 From the dashboard, you can launch **Isaac Sim** (`psm`, `niryo_ned2`, `psm_liver`) or **Gazebo** (`ned2`), switch between **Imitation**, **Tracking (Legacy SAM2)**, **Tracking (Neuro-Symbolic Framework)**, **Dual-Arm Simultaneous**, and **Load Simulated Anatomy (Liver Retraction)**.
 
@@ -104,3 +111,4 @@ To reproduce the closed-loop robot simulations, set up the upstream simulator co
 
 - **Isaac Sim + dVRK Robotic Surgery (`i4h-workflows`)**: https://github.com/isaac-for-healthcare/i4h-workflows
 - **Gazebo + ROS Noetic + Niryo Ned2 (`ned_ros`)**: https://github.com/NiryoRobotics/ned_ros
+- **Addverb Syncro 5 Python SDK & URDF (`Syncro_5`)**: https://github.com/HumanoidAddverb/Syncro_5

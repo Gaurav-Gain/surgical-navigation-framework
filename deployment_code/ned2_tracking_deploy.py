@@ -285,6 +285,9 @@ class TipFilter:
 
     def reset(self):
         self.u = self.v = self.depth = None
+        self.governed = False
+        self.cmd_twist_6d = None
+        self.action = ""
         self._prev = None
         self._cand = None
         self._cand_n = 0
@@ -292,7 +295,27 @@ class TipFilter:
 
     def update(self, pkt):
         """Feed ONE new packet. Returns True if it was accepted."""
-        if not pkt or not pkt.get("detected", False):
+        if not pkt:
+            return False
+        if pkt.get("governed") and isinstance(pkt.get("cmd_twist_6d"), (list, tuple)) and len(pkt["cmd_twist_6d"]) >= 3:
+            self.governed = True
+            self.cmd_twist_6d = tuple(float(v) for v in pkt["cmd_twist_6d"][:6])
+            self.action = str(pkt.get("action", ""))
+            if "fx" in pkt:
+                self.fx, self.fy = float(pkt["fx"]), float(pkt["fy"])
+                self.cx, self.cy = float(pkt["cx"]), float(pkt["cy"])
+                self.img_w = float(pkt.get("img_width", self.cx * 2.0))
+            tx, ty = pkt.get("tip_x"), pkt.get("tip_y")
+            if tx is not None and ty is not None and math.isfinite(tx) and math.isfinite(ty):
+                self.u, self.v = float(tx), float(ty)
+            d = FIXED_DEPTH_M if DEPTH_SOURCE == "fixed" else pkt.get("depth_m")
+            if d is not None and math.isfinite(d) and DEPTH_MIN_M <= d <= DEPTH_MAX_M:
+                self.depth = float(d)
+            return True
+        self.governed = False
+        self.cmd_twist_6d = None
+        self.action = ""
+        if not pkt.get("detected", False):
             return False
         if pkt.get("bbox_area", 0) < MIN_VALID_AREA:
             return False
@@ -412,6 +435,28 @@ class TrackingController:
             self.chasing = False
             v_world = rcm_correction()
             info["state"] = "RCM_RECOVERY"
+        elif obs is not None and getattr(obs, "governed", False) and obs.cmd_twist_6d is not None:
+            v_cmd = np.array(obs.cmd_twist_6d[:3], dtype=float)
+            if obs.action.startswith("Hold") or float(np.linalg.norm(v_cmd)) < 1e-6:
+                self.chasing = False
+                info["state"] = "RESTING"
+                if USE_RCM and rcm_mm > RCM_WARN_MM:
+                    v_world = rcm_correction()
+            else:
+                self.chasing = True
+                info["state"] = f"GOVERNED:{obs.action or 'ACTIVE'}"
+                if obs.u is not None and obs.v is not None:
+                    info["err_px"] = math.hypot(obs.u - (obs.cx + TARGET_OFFSET_PX[0]), obs.v - (obs.cy + TARGET_OFFSET_PX[1]))
+                v_cam = clip_norm(v_cmd * img_scale * np.array(CAMERA_AXIS_SIGN), MAX_CAM_LINEAR_SPEED)
+                v_world = R @ v_cam
+                if USE_RCM and self.rcm_point is not None:
+                    r_world = self.rcm_point - P
+                    mag = float(np.linalg.norm(r_world))
+                    if mag > 1e-4:
+                        w_des = np.cross(v_world, r_world) / (mag ** 2)
+                    v_world = v_world + rcm_correction()
+                elif HOLD_ORIENTATION and self.R_hold is not None:
+                    w_des = clip_norm(K_ORIENTATION * (rotvec_from_R(self.R_hold @ R.T)), MAX_ANG_CORRECTION)
         elif obs is None or obs.u is None or obs.depth is None:
             self.chasing = False
             info["state"] = "LOST"

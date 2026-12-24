@@ -44,6 +44,8 @@ The **neuro-symbolic safety brain is 100% identical**; only the low-level hardwa
 
 ---
 
-## 4. Physical Niryo Ned2 Cobot Deployment (Parked `T25`)
-- **Script:** `/home/gaurav/surgical_navigation_antigravity/deployment_code/ned2_tracking_deploy.py` (`--rcm` flag, ROS/pyniryo2 deployment).
+## 4. Real-Robot Deployment (`vision_realrobot.py`, Niryo Ned2 & Addverb Syncro 5)
+- **Dedicated Single-View Dashboard:** `/home/gaurav/surgical_navigation_antigravity/vision_realrobot.py` + `templates/index_realrobot.html` (port `5002`): supports switching between **Original Mode** (`SAM2 + ZoeDepth/DA_V2`) and **New Neuro-Symbolic Framework Mode** (`Mask2Former B3 + DARES + YOLOv8 + Conformal Safety Shield + Manual Override`), streaming on UDP `5010` (`START_IBVS`/`STOP_ROBOT` on `5007`, telemetry on `5008`).
+- **Physical Niryo Ned2 (ROS Noetic Docker `ned2_sim_new`):** `/home/gaurav/surgical_navigation_antigravity/deployment_code/ned2_tracking_deploy.py` (`--rcm` / `--no-rcm`, supports both legacy IBVS and governed `cmd_twist_6d` execution with URDF Jacobian + RCM pivot + joint-limit safety).
+- **Physical Addverb Syncro 5 (Pure-Python `cobot_py` SDK):** `/home/gaurav/surgical_navigation_antigravity/deployment_code/syncro5_tracking_deploy.py` + official kinematic URDF `deployment_code/test_assets/syncro5.urdf` (`base_link` $\to$ `Link_6`, `Joint_1..Joint_6`), running directly on host via `HumanoidAddverb/Syncro_5` (`python_examples` branch).
 - **Readiness & Tests:** `/home/gaurav/surgical_navigation_antigravity/framework/components/deployment_ned2/` (`HOW_TO_DEPLOY.md`, `HOW_TO_RUN.md`, `EVALUATION_SCENARIOS.md`, `tests/test_deployment_ned2.py`).

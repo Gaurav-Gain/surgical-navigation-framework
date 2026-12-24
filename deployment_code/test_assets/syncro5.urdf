@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Official Addverb Syncro 5 kinematic chain extracted from HumanoidAddverb/Syncro_5 (syncro.urdf.xacro) -->
+<robot name="syncro5">
+  <link name="base_link" />
+  <link name="Link_1" />
+  <link name="Link_2" />
+  <link name="Link_3" />
+  <link name="Link_4" />
+  <link name="Link_5" />
+  <link name="Link_6" />
+
+  <joint name="Joint_1" type="revolute">
+    <origin xyz="0 0 0.13925" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="Link_1" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.0" upper="3.0" effort="100" velocity="3.0" />
+  </joint>
+
+  <joint name="Joint_2" type="revolute">
+    <origin xyz="0.086 0 0.18655" rpy="0 1.5708 0" />
+    <parent link="Link_1" />
+    <child link="Link_2" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.0" upper="3.0" effort="100" velocity="3.0" />
+  </joint>
+
+  <joint name="Joint_3" type="revolute">
+    <origin xyz="-0.3 0 0" rpy="-3.1416 0 -3.1416" />
+    <parent link="Link_2" />
+    <child link="Link_3" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.0" upper="3.0" effort="100" velocity="3.0" />
+  </joint>
+
+  <joint name="Joint_4" type="revolute">
+    <origin xyz="0 0.1535 0.086" rpy="1.5708 1.5708 3.14" />
+    <parent link="Link_3" />
+    <child link="Link_4" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.0" upper="3.0" effort="100" velocity="3.0" />
+  </joint>
+
+  <joint name="Joint_5" type="revolute">
+    <origin xyz="0.030953 0 0.1626" rpy="0 -0.5236 0" />
+    <parent link="Link_4" />
+    <child link="Link_5" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.0" upper="3.0" effort="100" velocity="3.0" />
+  </joint>
+
+  <joint name="Joint_6" type="revolute">
+    <origin xyz="0 0.0975 0.06" rpy="-1.5708 0.5236 0" />
+    <parent link="Link_5" />
+    <child link="Link_6" />
+    <axis xyz="0 0 -1" />
+    <limit lower="-3.0" upper="3.0" effort="100" velocity="3.0" />
+  </joint>
+</robot>
